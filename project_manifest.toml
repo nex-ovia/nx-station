@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "redesign: T1-T7c done, T8 next"
-current_focus = "T8 internal/skill via haiku. T7c merged (pure, non-aliasing config ops)."
+phase         = "redesign: T1-T8 done, T9 next (root main.go prototype no longer builds until T9 replaces it)"
+current_focus = "T9 cmd/nx-station cobra CLI via haiku, deletes prototype main.go. T8 merged."
 last_commit   = "24f66d2 T7c config: root add/set/rm, device rename, Project slugs and folder suggestions + tests (2026-12-05)"
 
 [problem]
