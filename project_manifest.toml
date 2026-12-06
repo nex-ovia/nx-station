@@ -3,7 +3,7 @@ project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
 phase         = "post-0.1.0 fixes"
 current_focus = "launchd PATH fix merged; mini migrated to nx-station"
-last_commit   = "32be07f build: require Go 1.27.4 (go1.22 test binaries abort on macOS runner: missing LC_UUID) (2026-12-05)"
+last_commit   = "bd6f54f setup: launchd PATH starts with the user's claude folder (2026-12-06)"
 
 [problem]
 statement = "Starting Claude Code sessions on my own machines from phone/web needs the Desktop app or a manually started `claude rc`; servers die on network loss, nested repos collide, nothing tracks what runs where."
