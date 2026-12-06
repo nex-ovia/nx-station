@@ -331,7 +331,7 @@ unsupported = [
 # PLANNED: kit — selective, gated sync of agent config across devices (awaiting build "yes")
 # ---------------------------------------------------------------------------
 [planned.kit]
-status   = "building (approved 2026-12-06); s1 k1 k2 dispatched in parallel"
+status   = "0.2.0 ready on local dev (26 chunks + docs fixup, 71 commits unpushed); release awaits user word. Left: git push scan, settings-key sharing CLI, kit sync in launchd job"
 deferred = ["Anthropic 9-prompt pack (per X post) - adopt after kit ships"]
 problem  = "Rules, skills, tools and commands are built on two devices (personal mini; work laptop running personal Claude Code) and stay local. The old agents-store sync mirrors all of ~/.claude to GitHub: stalled 3 months, 455 uncommitted changes, 14 real secrets in history."
 goal     = "Each device chooses what it shares and what it receives. Nothing leaves a device unless named and scanned clean. One package manager (Homebrew, one public tap) installs nx-station; private content is data nx-station syncs, never a package."
