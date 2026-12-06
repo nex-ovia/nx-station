@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "redesign: T15a merged, T15b next"
-current_focus = "T15b merge. T15a: 4 action SHAs verified against GitHub tags."
+phase         = "redesign: T1-T15 done; T14 delivery awaiting approval"
+current_focus = "T14 delivery awaiting user go-ahead. All [checks.task] gates green on dev."
 last_commit   = "5288fff T15a security: SHA-pinned actions (verified), govulncheck/gosec/gitleaks/actionlint in CI+release, binary vulncheck, build provenance (2026-12-05)"
 
 [problem]
