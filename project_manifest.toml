@@ -3,7 +3,7 @@ project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
 phase         = "kit build: s2 k4 k6 merged"
 current_focus = "next: k3 classify, k5 publish, s3 hooks"
-last_commit   = "e8f3f4b kit: allowlist of publishable files (2026-12-06)"
+last_commit   = "3fce634 kit: share named settings keys with $HOME paths (2026-12-06)"
 
 [problem]
 statement = "Starting Claude Code sessions on my own machines from phone/web needs the Desktop app or a manually started `claude rc`; servers die on network loss, nested repos collide, nothing tracks what runs where."
