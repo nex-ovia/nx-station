@@ -2,7 +2,7 @@
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
 phase         = "0.1.4 ux fixes"
-current_focus = "c19a merged"
+current_focus = "c19b merged"
 last_commit   = "ede4ba5 cli: idle servers show idle, not running (2026-12-06)"
 
 [problem]
