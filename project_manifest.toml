@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "kit build: s2 k4 k6 merged"
-current_focus = "next: k3 classify, k5 publish, s3 hooks"
+phase         = "kit build: s2b k3 merged"
+current_focus = "next: s3 hooks + gitleaks dep, k5 publish"
 last_commit   = "3fce634 kit: share named settings keys with $HOME paths (2026-12-06)"
 
 [problem]
