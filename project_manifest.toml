@@ -73,12 +73,16 @@ go_deps        = "go.sum committed; new direct dependency needs planner approval
 secrets        = "TAP_TOKEN = fine-grained PAT, repo nex-ovia/homebrew-tap only, contents read/write, 1-year expiry"
 licenses       = "dependencies must be MIT/BSD/Apache-2.0 compatible (current: toml MIT, cobra Apache-2.0, pflag BSD-3, mousetrap Apache-2.0)"
 
-[checks.baseline]    # last full run, 2026-12-05 on dev 8149ef1, pinned tool versions
+[checks.baseline]    # last full run, 2026-12-05 on dev after T15, pinned tool versions: ALL GREEN
+gofmt       = "0"
+go_vet      = "0"
+tests       = "9 pkgs + 5 integration pass (race)"
+golangci    = "0"
+gosec       = "0 (14 inline #nosec, each with rule + reason)"
 govulncheck = "0 vulnerabilities"
-gosec       = "23 findings, all triaged non-exploitable; to be annotated in T15"
-gitleaks    = "0 leaks (gitleaks v8.30.1, full history)"
-golangci    = "25 findings (17 errcheck, 3 revive, 1 staticcheck, 1 errorlint, 1 gocyclo, 2 typecheck-tmp); fixed in T15b"
-coderev     = "0 blockers"
+gitleaks    = "0 leaks (full history)"
+actionlint  = "0"
+actions     = "4 pinned to verified commit SHAs"
 
 [git]
 strategy = "worktree-per-task"       # agent-dispatcher creates feat/<id> worktree off dev; merged into dev locally after review
