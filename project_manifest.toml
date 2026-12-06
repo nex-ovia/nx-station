@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "kit build: s3b k5a merged"
-current_focus = "next: s3c hooks install cli, k5b git publish"
+phase         = "kit build: s3c k5b merged"
+current_focus = "next: live hooks test, k7 pull, k8 status"
 last_commit   = "5cde623 kit: stage an item's allowlisted files, all-or-nothing on scan findings (2026-12-06)"
 
 [problem]
