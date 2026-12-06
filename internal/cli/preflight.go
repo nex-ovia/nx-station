@@ -26,16 +26,14 @@ func (r execRunner) Output(name string, args ...string) (string, error) {
 
 // preflightGate runs the dependency checks and fails when any of them is not OK.
 // The error is a CodeError: ExitPlatform when the macos check failed, else ExitDeps.
-// Every failing check is logged as a Warn; the error names the first one with its fix.
+// Every non-OK check is logged as a Warn; the error names the first Blocking one.
+// Advisory findings warn without failing.
 func preflightGate(app *App) error {
 	look := app.LookPath
 	if look == nil {
 		look = exec.LookPath
 	}
 	fs := preflight.Check(execRunner{exec: app.Exec, lookPath: look}, app.GOOS, app.UID)
-	if preflight.AllOK(fs) {
-		return nil
-	}
 	code := ExitDeps
 	var first *preflight.Finding
 	for i := range fs {
@@ -43,7 +41,10 @@ func preflightGate(app *App) error {
 		if f.Status == preflight.OK {
 			continue
 		}
-		app.Log.Warn("preflight", "check", f.Name, "fix", f.Fix)
+		app.Log.Warn("preflight", "check", f.Name, "detail", preflight.Describe(*f))
+		if !f.Blocking() {
+			continue
+		}
 		if f.Name == "macos" {
 			code = ExitPlatform
 		}
@@ -51,5 +52,8 @@ func preflightGate(app *App) error {
 			first = f
 		}
 	}
-	return CodeError{Code: code, Err: errors.New(first.Name + ": " + first.Fix)}
+	if first == nil {
+		return nil
+	}
+	return CodeError{Code: code, Err: errors.New(preflight.Describe(*first))}
 }
