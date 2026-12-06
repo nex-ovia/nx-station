@@ -27,7 +27,7 @@ func kitCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command
 		Use:   "kit",
 		Short: "Share chosen rules, skills, tools and settings between your devices",
 	}
-	cmd.AddCommand(kitStatusCommand(get))
+	cmd.AddCommand(kitStatusCommand(get), kitInitCommand(get))
 	return cmd
 }
 
