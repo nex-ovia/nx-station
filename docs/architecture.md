@@ -43,8 +43,15 @@ flowchart TD
 |---|---|
 | 0 | success |
 | 1 | any other error |
-| 2 | host is not macOS |
+| 2 | host is not macOS; also `scan` found a secret or PII, or could not run (hooks block on 2) |
 | 3 | dependency missing or too old, or config written by a newer nx-station |
+
+## Scan and kit
+
+- `internal/scan`: builds the gitleaks config and the PII rules (email, phone, SSN, card with Luhn, IPv4) plus the device deny-list, and maps gitleaks output to findings. Port: `scan.Runner`, `func(stdin []byte, args ...string) ([]byte, error)`. The CLI binds it to the `gitleaks` binary; tests replace it.
+- `internal/kit`: the kit index (`kit.toml`), item status, install with backup, the Claude Code and Cursor hook settings, and publish staging. Ports: `kit.Git`, `func(dir string, args ...string) (string, error)`, for the kit checkout, and `kit.Scanner`, `func(data []byte) ([]string, error)`, which `kit.Stage` calls to scan an item before it is copied into the checkout. The CLI binds `kit.Git` to the `git` binary.
+- `internal/cli` (`scan.go`, `hooks.go`, `kit*.go`): parses flags, wires the ports, and maps a scan that cannot run to exit 2, so hooks fail closed.
+- Side effects: `hooks` writes `~/.claude/settings.json` and `~/.cursor/hooks.json` (only when `[kit] targets` includes `cursor`), each with a `.bak-<stamp>` copy first. `kit` writes the checkout under `~/.local/share/nx-station/kit` and runs `git` there; `kit sync` backs up replaced files to `~/.claude/.nx-kit-backup/<stamp>`.
 
 ## Tests
 

@@ -38,6 +38,20 @@ nx-station doctor                                                     # check ho
 nx-station log show                                                   # last 20 log events
 ```
 
+### Guard and share
+
+```sh
+nx-station scan [file]                                    # block secrets, PII and deny-listed terms (stdin if no file); exit 2 on a finding
+nx-station hooks install                                  # scan hooks in ~/.claude/settings.json (Cursor reads them too)
+nx-station hooks remove                                   # take the scan hooks out
+nx-station kit init --repo git@github.com:owner/nx-kit.git  # clone your private kit repo
+nx-station kit status                                     # each item: local, published, subscribed, drifted, held, available
+nx-station kit publish <item> --scope personal            # scan, copy into the kit, commit and push
+nx-station kit sync                                       # pull, install subscribed items, re-publish your own
+```
+
+Details, the deny-list and first-device setup: [docs/kit.md](docs/kit.md).
+
 ## Requirements
 
 | Dependency | Version | Notes |
@@ -45,6 +59,7 @@ nx-station log show                                                   # last 20 
 | macOS | arm64 or Intel, tested 27.2 | Linux and Windows are not supported |
 | Claude Code | 2.1.x; `remote-control` accepts `--name --spawn --capacity` | claude.ai login |
 | tmux | >= 3.6 | installed by the Homebrew formula |
+| gitleaks | any recent release | needed by `scan`; `doctor` warns when missing. Installed by the Homebrew formula |
 | github.com/BurntSushi/toml | v1.4.0 | Go build dependency only |
 | github.com/spf13/cobra | v1.8.1 | Go build dependency only |
 
