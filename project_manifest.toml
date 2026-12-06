@@ -2,7 +2,7 @@
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
 phase         = "0.1.2 preflight fix"
-current_focus = "c17a merged; c17b cli messages next"
+current_focus = "c17 merged; releasing 0.1.2"
 last_commit   = "a21140c preflight: old claude version is advisory; Describe shows found/need (2026-12-06)"
 
 [problem]
