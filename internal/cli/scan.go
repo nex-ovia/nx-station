@@ -79,8 +79,13 @@ func readScanInput(cmd *cobra.Command, args []string) ([]byte, error) {
 }
 
 // blocked wraps err so the hook blocks. A scan that cannot run must not let the action through.
+// The brew hint is added only when gitleaks is missing from PATH.
 func blocked(err error) error {
-	return CodeError{Code: ExitBlocked, Err: fmt.Errorf("scan could not run, blocking: %w (brew install gitleaks)", err)}
+	hint := ""
+	if errors.Is(err, exec.ErrNotFound) {
+		hint = " (brew install gitleaks)"
+	}
+	return CodeError{Code: ExitBlocked, Err: fmt.Errorf("scan could not run, blocking: %w%s", err, hint)}
 }
 
 // loadDenylist reads the terms from the TOML file at path. A missing file yields nil, nil.

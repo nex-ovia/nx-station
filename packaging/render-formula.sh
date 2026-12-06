@@ -32,6 +32,7 @@ class NxStation < Formula
 
   depends_on :macos
   depends_on "tmux"
+  depends_on "gitleaks"
 
   on_macos do
     on_arm do

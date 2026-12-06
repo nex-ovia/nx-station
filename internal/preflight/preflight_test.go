@@ -41,12 +41,13 @@ func (f fakeRunner) Output(name string, args ...string) (string, error) {
 // so tests may mutate the result.
 func goodRunner() fakeRunner {
 	return fakeRunner{
-		bins: map[string]bool{"claude": true, "tmux": true},
+		bins: map[string]bool{"claude": true, "tmux": true, "gitleaks": true},
 		outs: map[string]fakeOut{
 			"claude --version":             {out: "2.1.337 (Claude Code)"},
 			"claude remote-control --help": {out: "Usage: claude remote-control [--name] [--spawn] [--capacity]"},
 			"claude auth status --json":    {out: `{"loggedIn":true,"authMethod":"claude.ai","email":"` + fixtureEmail + `"}`},
 			"tmux -V":                      {out: "tmux 3.6b"},
+			"gitleaks version":             {out: "v8.30.1"},
 			"launchctl print gui/501":      {out: "gui/501 = {}"},
 		},
 	}
@@ -76,13 +77,13 @@ func TestCheckStatuses(t *testing.T) {
 		{
 			name: "all good",
 			goos: "darwin",
-			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": OK, "tmux": OK, "launchd": OK},
+			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": OK, "tmux": OK, "gitleaks": OK, "launchd": OK},
 		},
 		{
 			name:   "claude missing skips rc and login",
 			goos:   "darwin",
 			mutate: func(r *fakeRunner) { delete(r.bins, "claude") },
-			want:   map[string]Status{"macos": OK, "claude": Missing, "tmux": OK, "launchd": OK},
+			want:   map[string]Status{"macos": OK, "claude": Missing, "tmux": OK, "gitleaks": OK, "launchd": OK},
 		},
 		{
 			name: "claude outdated is advisory and still runs rc and login",
@@ -90,7 +91,7 @@ func TestCheckStatuses(t *testing.T) {
 			mutate: func(r *fakeRunner) {
 				r.outs["claude --version"] = fakeOut{out: "2.0.77 (Claude Code)"}
 			},
-			want: map[string]Status{"macos": OK, "claude": Advisory, "claude-rc": OK, "claude-login": OK, "tmux": OK, "launchd": OK},
+			want: map[string]Status{"macos": OK, "claude": Advisory, "claude-rc": OK, "claude-login": OK, "tmux": OK, "gitleaks": OK, "launchd": OK},
 		},
 		{
 			name: "rc help missing --spawn",
@@ -98,7 +99,7 @@ func TestCheckStatuses(t *testing.T) {
 			mutate: func(r *fakeRunner) {
 				r.outs["claude remote-control --help"] = fakeOut{out: "Usage: --name --capacity"}
 			},
-			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": Failed, "claude-login": OK, "tmux": OK, "launchd": OK},
+			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": Failed, "claude-login": OK, "tmux": OK, "gitleaks": OK, "launchd": OK},
 		},
 		{
 			name: "login loggedIn false",
@@ -106,7 +107,7 @@ func TestCheckStatuses(t *testing.T) {
 			mutate: func(r *fakeRunner) {
 				r.outs["claude auth status --json"] = fakeOut{out: `{"loggedIn":false,"authMethod":"claude.ai"}`}
 			},
-			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": Failed, "tmux": OK, "launchd": OK},
+			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": Failed, "tmux": OK, "gitleaks": OK, "launchd": OK},
 		},
 		{
 			name: "login authMethod api_key",
@@ -114,7 +115,7 @@ func TestCheckStatuses(t *testing.T) {
 			mutate: func(r *fakeRunner) {
 				r.outs["claude auth status --json"] = fakeOut{out: `{"loggedIn":true,"authMethod":"api_key"}`}
 			},
-			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": Failed, "tmux": OK, "launchd": OK},
+			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": Failed, "tmux": OK, "gitleaks": OK, "launchd": OK},
 		},
 		{
 			name: "login output not JSON",
@@ -122,13 +123,13 @@ func TestCheckStatuses(t *testing.T) {
 			mutate: func(r *fakeRunner) {
 				r.outs["claude auth status --json"] = fakeOut{out: "not json at all"}
 			},
-			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": Failed, "tmux": OK, "launchd": OK},
+			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": Failed, "tmux": OK, "gitleaks": OK, "launchd": OK},
 		},
 		{
 			name:   "tmux missing",
 			goos:   "darwin",
 			mutate: func(r *fakeRunner) { delete(r.bins, "tmux") },
-			want:   map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": OK, "tmux": Missing, "launchd": OK},
+			want:   map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": OK, "tmux": Missing, "gitleaks": OK, "launchd": OK},
 		},
 		{
 			name: "tmux 3.4 outdated",
@@ -136,7 +137,13 @@ func TestCheckStatuses(t *testing.T) {
 			mutate: func(r *fakeRunner) {
 				r.outs["tmux -V"] = fakeOut{out: "tmux 3.4"}
 			},
-			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": OK, "tmux": Outdated, "launchd": OK},
+			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": OK, "tmux": Outdated, "gitleaks": OK, "launchd": OK},
+		},
+		{
+			name:   "gitleaks missing is advisory",
+			goos:   "darwin",
+			mutate: func(r *fakeRunner) { delete(r.bins, "gitleaks") },
+			want:   map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": OK, "tmux": OK, "gitleaks": Advisory, "launchd": OK},
 		},
 		{
 			name: "launchctl error",
@@ -144,7 +151,7 @@ func TestCheckStatuses(t *testing.T) {
 			mutate: func(r *fakeRunner) {
 				r.outs["launchctl print gui/501"] = fakeOut{err: errors.New("boom")}
 			},
-			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": OK, "tmux": OK, "launchd": Failed},
+			want: map[string]Status{"macos": OK, "claude": OK, "claude-rc": OK, "claude-login": OK, "tmux": OK, "gitleaks": OK, "launchd": Failed},
 		},
 	}
 	for _, tt := range tests {
@@ -167,6 +174,30 @@ func TestCheckStatuses(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestGitleaks(t *testing.T) {
+	r := goodRunner()
+	delete(r.bins, "gitleaks")
+	fs := Check(r, "darwin", 501)
+	f, ok := findByName(fs, "gitleaks")
+	if !ok {
+		t.Fatal("gitleaks finding missing")
+	}
+	if f.Status != Advisory || f.Blocking() {
+		t.Fatalf("gitleaks missing: status = %v, blocking = %v, want Advisory and not blocking", f.Status, f.Blocking())
+	}
+	if f.Fix != "brew install gitleaks" || f.BrewPkg != "gitleaks" {
+		t.Errorf("gitleaks missing: Fix = %q, BrewPkg = %q", f.Fix, f.BrewPkg)
+	}
+	if !AllOK(fs) {
+		t.Error("AllOK = false with gitleaks missing, want true: gitleaks must not block ensure or setup")
+	}
+
+	f, _ = findByName(Check(goodRunner(), "darwin", 501), "gitleaks")
+	if f.Status != OK || f.Found != "8.30.1" {
+		t.Errorf("gitleaks v8.30.1: status = %v, Found = %q, want OK with Found 8.30.1", f.Status, f.Found)
 	}
 }
 

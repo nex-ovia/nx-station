@@ -42,7 +42,7 @@ const (
 
 // Finding is one check result. Fix is a single human-readable command or instruction.
 type Finding struct {
-	Name    string // "macos", "claude", "claude-rc", "claude-login", "tmux", "launchd"
+	Name    string // "macos", "claude", "claude-rc", "claude-login", "tmux", "gitleaks", "launchd"
 	Status  Status
 	Found   string // version or detail, "" if none
 	Want    string // e.g. ">= 2.1.337"
@@ -80,7 +80,7 @@ type authStatus struct {
 }
 
 // Check runs every check in order: macos, claude, claude-rc, claude-login, tmux,
-// launchd. goos is runtime.GOOS and uid selects the launchd gui domain. Non-darwin
+// gitleaks, launchd. goos is runtime.GOOS and uid selects the launchd gui domain. Non-darwin
 // hosts get only the macos finding, and the claude-rc and claude-login checks are
 // skipped when the claude binary is missing.
 func Check(r Runner, goos string, uid int) []Finding {
@@ -92,7 +92,7 @@ func Check(r Runner, goos string, uid int) []Finding {
 	if present {
 		fs = append(fs, checkRC(r), checkLogin(r))
 	}
-	return append(fs, checkTmux(r), checkLaunchd(r, uid))
+	return append(fs, checkTmux(r), checkGitleaks(r), checkLaunchd(r, uid))
 }
 
 // AllOK reports whether no finding is Blocking. Advisory findings do not block.
@@ -214,6 +214,26 @@ func checkTmux(r Runner) Finding {
 	f.Found = v.String()
 	if v.Less(MinTmux) {
 		return tmuxFail(f, Outdated, "brew upgrade tmux")
+	}
+	return f
+}
+
+// checkGitleaks reports the gitleaks binary used by nx-station scan. It is Advisory
+// because only scan needs it, so a missing gitleaks never blocks ensure or setup.
+func checkGitleaks(r Runner) Finding {
+	f := Finding{Name: "gitleaks", Want: "installed (used by nx-station scan)"}
+	if _, err := r.LookPath("gitleaks"); err != nil {
+		f = fail(f, Advisory, "brew install gitleaks")
+		f.BrewPkg = "gitleaks"
+		return f
+	}
+	f.Found = "installed"
+	out, err := r.Output("gitleaks", "version")
+	if err != nil {
+		return f
+	}
+	if v, perr := ParseVersion(strings.TrimPrefix(strings.TrimSpace(out), "v")); perr == nil {
+		f.Found = v.String()
 	}
 	return f
 }
