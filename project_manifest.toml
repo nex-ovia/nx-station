@@ -3,7 +3,7 @@ project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
 phase         = "redesign: T1-T9b1 done, T9b2 next"
 current_focus = "T9b2 root/device/projects/doctor commands via haiku. T9b1 merged (coderev 0)."
-last_commit   = "2f1535e T9a cli: app wiring, one-line output contract, exit codes 0-3, cobra root + version (2026-12-05)"
+last_commit   = "b7cc1bc T9b1 cli: list/add/stop/trust/ensure (preflight-gated) and log/log show + tests (2026-12-05)"
 
 [problem]
 statement = "Starting Claude Code sessions on my own machines from phone/web needs the Desktop app or a manually started `claude rc`; servers die on network loss, nested repos collide, nothing tracks what runs where."
