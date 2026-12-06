@@ -6,7 +6,9 @@
 package main
 
 import (
+	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"strings"
@@ -16,9 +18,6 @@ import (
 
 // connectDelay is how long the connected screen waits between its ready line and its Connected line.
 const connectDelay = 300 * time.Millisecond
-
-// argCount is the number of arguments after the program name.
-const argCount = 7
 
 func main() {
 	name, ok := parseArgs(os.Args[1:])
@@ -47,15 +46,19 @@ func main() {
 	<-sig
 }
 
-// parseArgs checks that args has the shape `remote-control --name N --spawn S --capacity C`
-// and returns N.
+// parseArgs accepts `remote-control --name N --spawn S --capacity C`, parsed with
+// the flag package as claude would, and returns N.
 func parseArgs(args []string) (string, bool) {
-	if len(args) != argCount ||
-		args[0] != "remote-control" ||
-		args[1] != "--name" ||
-		args[3] != "--spawn" ||
-		args[5] != "--capacity" {
+	if len(args) == 0 || args[0] != "remote-control" {
 		return "", false
 	}
-	return args[2], true
+	fs := flag.NewFlagSet("remote-control", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	name := fs.String("name", "", "server name")
+	spawn := fs.String("spawn", "", "spawn mode")
+	capacity := fs.Int("capacity", 0, "concurrent sessions")
+	if fs.Parse(args[1:]) != nil || fs.NArg() != 0 || *name == "" || *spawn == "" || *capacity < 1 {
+		return "", false
+	}
+	return *name, true
 }
