@@ -26,9 +26,8 @@ sha_re='^[0-9a-fA-F]{64}$'
 
 cat <<FORMULA
 class NxStation < Formula
-  desc "Keep Claude Code Remote Control servers up per folder, startable from phone and web"
+  desc "Keep Claude Code Remote Control servers up per folder, for phone and web"
   homepage "https://github.com/nex-ovia/nx-station"
-  version "${version}"
   license "Apache-2.0"
 
   depends_on :macos
@@ -36,11 +35,11 @@ class NxStation < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/nex-ovia/nx-station/releases/download/v#{version}/nx-station_#{version}_darwin_arm64.tar.gz"
+      url "https://github.com/nex-ovia/nx-station/releases/download/v${version}/nx-station_${version}_darwin_arm64.tar.gz"
       sha256 "${sha_arm}"
     end
     on_intel do
-      url "https://github.com/nex-ovia/nx-station/releases/download/v#{version}/nx-station_#{version}_darwin_amd64.tar.gz"
+      url "https://github.com/nex-ovia/nx-station/releases/download/v${version}/nx-station_${version}_darwin_amd64.tar.gz"
       sha256 "${sha_amd}"
     end
   end
