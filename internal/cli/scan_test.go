@@ -94,6 +94,37 @@ func TestScanDenylistReachesConfig(t *testing.T) {
 	}
 }
 
+func TestScanAllowReachesConfig(t *testing.T) {
+	env, _, errOut := testEnv(t)
+	dir := filepath.Join(env.Home, ".config", "nx-station")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "denylist.toml"), []byte(`allow = ["x@example.org"]`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var seen string
+	fakeGitleaks(t, func(stdin []byte, args ...string) ([]byte, error) {
+		for i := 0; i+1 < len(args); i++ {
+			if args[i] == "--config" {
+				b, err := os.ReadFile(args[i+1]) // scan removes the file after the run
+				if err != nil {
+					return nil, err
+				}
+				seen = string(b)
+			}
+		}
+		return nil, nil
+	})
+	env.Stdin = strings.NewReader("x@example.org\n")
+	if code := Execute(env, []string{"scan"}); code != ExitOK {
+		t.Fatalf("exit = %d, want %d; stderr = %q", code, ExitOK, errOut.String())
+	}
+	if !strings.Contains(seen, "[allowlist]") {
+		t.Fatalf("config seen by gitleaks = %q, want [allowlist] block", seen)
+	}
+}
+
 func TestScanReadsFileArgument(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "in.txt")
 	if err := os.WriteFile(path, []byte("from file\n"), 0o644); err != nil {

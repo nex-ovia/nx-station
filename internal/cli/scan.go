@@ -51,11 +51,11 @@ func runScan(cmd *cobra.Command, app *App, args []string) error {
 	if err != nil {
 		return blocked(err)
 	}
-	terms, err := loadDenylist(filepath.Join(app.Home, ".config", "nx-station", "denylist.toml"))
+	deny, allow, err := loadDenylist(filepath.Join(app.Home, ".config", "nx-station", "denylist.toml"))
 	if err != nil {
 		return blocked(err)
 	}
-	findings, err := scan.Scan(input, scan.Config(terms), gitleaks)
+	findings, err := scan.Scan(input, scan.Config(deny, allow), gitleaks)
 	if err != nil {
 		return blocked(err)
 	}
@@ -88,25 +88,27 @@ func blocked(err error) error {
 	return CodeError{Code: ExitBlocked, Err: fmt.Errorf("scan could not run, blocking: %w%s", err, hint)}
 }
 
-// loadDenylist reads the terms from the TOML file at path. A missing file yields nil, nil.
+// loadDenylist reads the deny terms and the allow terms (known-safe strings that must not
+// block) from the TOML file at path. A missing file yields nil, nil, nil.
 // Unknown keys are an error, so a typo cannot silently disable the deny-list.
-func loadDenylist(path string) ([]string, error) {
+func loadDenylist(path string) (deny, allow []string, err error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var f struct {
 		Terms []string `toml:"terms"`
+		Allow []string `toml:"allow"`
 	}
 	md, err := toml.Decode(string(b), &f)
 	if err != nil {
-		return nil, fmt.Errorf("denylist %s: %w", path, err)
+		return nil, nil, fmt.Errorf("denylist %s: %w", path, err)
 	}
 	if undecoded := md.Undecoded(); len(undecoded) > 0 {
-		return nil, fmt.Errorf("denylist %s: unknown key %s", path, undecoded[0])
+		return nil, nil, fmt.Errorf("denylist %s: unknown key %s", path, undecoded[0])
 	}
-	return f.Terms, nil
+	return f.Terms, f.Allow, nil
 }

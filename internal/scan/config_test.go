@@ -14,9 +14,9 @@ var update = flag.Bool("update", false, "rewrite testdata/config.golden.toml")
 
 var goldenInput = []string{"Acme Corp", " acme corp ", "", "proj.x"}
 
-func TestConfigGolden(t *testing.T) {
-	got := Config(goldenInput)
-	path := filepath.Join("testdata", "config.golden.toml")
+func checkGolden(t *testing.T, name, got string) {
+	t.Helper()
+	path := filepath.Join("testdata", name)
 
 	if *update {
 		if err := os.MkdirAll("testdata", 0o755); err != nil {
@@ -32,7 +32,41 @@ func TestConfigGolden(t *testing.T) {
 		t.Fatalf("read golden (run with -update to create): %v", err)
 	}
 	if got != string(want) {
-		t.Errorf("Config mismatch\n--- got ---\n%s", got)
+		t.Errorf("Config mismatch in %s\n--- got ---\n%s", name, got)
+	}
+}
+
+func TestConfigGolden(t *testing.T) {
+	checkGolden(t, "config.golden.toml", Config(goldenInput, nil))
+}
+
+func TestConfigAllowGolden(t *testing.T) {
+	checkGolden(t, "config_allow.golden.toml", Config([]string{"Acme Corp"}, []string{"me@users.noreply.github.com", ""}))
+}
+
+func TestConfigAllowParses(t *testing.T) {
+	var m struct {
+		Rules     []map[string]any `toml:"rules"`
+		Allowlist struct {
+			Regexes []string `toml:"regexes"`
+		} `toml:"allowlist"`
+	}
+	allow := []string{"me@users.noreply.github.com", "", " ME@users.noreply.github.com "}
+	if _, err := toml.Decode(Config(goldenInput, allow), &m); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(m.Rules) != 7 {
+		t.Fatalf("rules = %d, want 7", len(m.Rules))
+	}
+	if len(m.Allowlist.Regexes) != 1 {
+		t.Fatalf("allowlist regexes = %d, want 1 (duplicates and empties dropped)", len(m.Allowlist.Regexes))
+	}
+	re, err := regexp.Compile(m.Allowlist.Regexes[0])
+	if err != nil {
+		t.Fatalf("allowlist regex does not compile: %v", err)
+	}
+	if !re.MatchString("me@users.noreply.github.com") {
+		t.Errorf("allowlist regex %q does not match the allowed term", m.Allowlist.Regexes[0])
 	}
 }
 
@@ -71,7 +105,7 @@ func TestPhoneRule(t *testing.T) {
 
 func TestConfigParses(t *testing.T) {
 	var m map[string]any
-	if _, err := toml.Decode(Config(goldenInput), &m); err != nil {
+	if _, err := toml.Decode(Config(goldenInput, nil), &m); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
 
