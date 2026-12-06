@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "0.1.4 ux fixes"
-current_focus = "c19a-d merged; releasing 0.1.4"
+phase         = "kit build: s1 k1 k2 merged"
+current_focus = "next: s2 scan runner (Luhn post-filter), k3 classify"
 last_commit   = "6362b74 log show: cap EVENT column width (2026-12-06)"
 
 [problem]
@@ -331,7 +331,8 @@ unsupported = [
 # PLANNED: kit — selective, gated sync of agent config across devices (awaiting build "yes")
 # ---------------------------------------------------------------------------
 [planned.kit]
-status   = "plan-final, awaiting build approval"
+status   = "building (approved 2026-12-06); s1 k1 k2 dispatched in parallel"
+deferred = ["Anthropic 9-prompt pack (per X post) - adopt after kit ships"]
 problem  = "Rules, skills, tools and commands are built on two devices (personal mini; work laptop running personal Claude Code) and stay local. The old agents-store sync mirrors all of ~/.claude to GitHub: stalled 3 months, 455 uncommitted changes, 14 real secrets in history."
 goal     = "Each device chooses what it shares and what it receives. Nothing leaves a device unless named and scanned clean. One package manager (Homebrew, one public tap) installs nx-station; private content is data nx-station syncs, never a package."
 decisions = [
@@ -418,3 +419,6 @@ do = "internal/cli: scan + kit init|status|publish|subscribe|sync wiring, golden
 [[planned.kit.chunk]]
 id = "k10"
 do = "public router template + README + docs/architecture.md + CHANGELOG"
+[[planned.kit.chunk]]
+id = "k11"
+do = "cursor target: Cursor already loads ~/.claude/skills and ~/.claude/settings.json hooks (docs.grok.com third-party-hooks, skills). Add native ~/.cursor/hooks.json beforeSubmitPrompt + preToolUse(Shell|Write) -> nx-station scan with failClosed:true; AGENTS.md -> router link per project; commands published as skills (disable-model-invocation: true). Device opt-in: [kit] targets = [\"claude\",\"cursor\"]"
