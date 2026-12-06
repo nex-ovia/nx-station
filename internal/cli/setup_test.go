@@ -121,6 +121,33 @@ func TestSetupStopsWhenDoctorFails(t *testing.T) {
 	}
 }
 
+func TestJobPATH(t *testing.T) {
+	const program = "/opt/homebrew/bin/nx-station"
+	cases := []struct {
+		name   string
+		claude bool
+		want   string
+	}{
+		{"claude in ~/.local/bin", true, "<home>/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"},
+		{"claude not found", false, "/opt/homebrew/bin:<home>/.local/bin:/usr/local/bin:/usr/bin:/bin"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			app := &App{Env: Env{Home: home, LookPath: func(name string) (string, error) {
+				if name == "claude" && tc.claude {
+					return filepath.Join(home, ".local", "bin", "claude"), nil
+				}
+				return "", errors.New("not found")
+			}}}
+			want := strings.ReplaceAll(tc.want, "<home>", home)
+			if got := jobPATH(app, program); got != want {
+				t.Fatalf("jobPATH = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestUninstallRemovesJobAndSkillKeepsConfig(t *testing.T) {
 	h := healthyHost()
 	env, _ := setupEnv(t, h, "", writeBinary(t))

@@ -1,9 +1,9 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "redesign: T1-T15 done; T14 delivery awaiting approval"
-current_focus = "CI fix: go directive 1.22 -> 1.27.4 (CI used go1.22.12; cli test binary aborted: dyld missing LC_UUID on macOS runner). Then T14 step 3."
-last_commit   = "32be07f build: require Go 1.27.4 (go1.22 test binaries abort on macOS runner: missing LC_UUID) (2026-12-05)"
+phase         = "post-0.1.0 fixes"
+current_focus = "release 0.1.1 (launchd PATH fix, formula audit fix) via dev -> main PR with auto-merge"
+last_commit   = "bd6f54f setup: launchd PATH starts with the user's claude folder (2026-12-06)"
 
 [problem]
 statement = "Starting Claude Code sessions on my own machines from phone/web needs the Desktop app or a manually started `claude rc`; servers die on network loss, nested repos collide, nothing tracks what runs where."
@@ -85,6 +85,7 @@ actionlint  = "0"
 actions     = "4 pinned to verified commit SHAs"
 
 [git]
+default  = "main (GitHub default branch, protected: required check `test`); dev = integration branch, pushed directly"
 strategy = "worktree-per-task"       # agent-dispatcher creates feat/<id> worktree off dev; merged into dev locally after review
 release  = "main only: dev -> main PR, auto-merge when required check `test` passes; push to main releases the CHANGELOG version"
 

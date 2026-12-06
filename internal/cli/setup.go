@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/nex-ovia/nx-station/internal/config"
@@ -127,8 +128,9 @@ func copyExecutable(src, dst string) error {
 }
 
 // ensureJob describes the launchd job that runs `program ensure` every five
-// minutes. Its PATH starts with the program's own folder, then the Homebrew and
-// system folders, so the tools the servers need resolve.
+// minutes. Its PATH starts with the folder of the claude found at setup, so the job
+// runs the same claude the user runs, then the program's folder and the Homebrew
+// and system folders (see jobPATH).
 func ensureJob(app *App, program string) host.Job {
 	return host.Job{
 		Label:    JobLabel,
@@ -136,11 +138,37 @@ func ensureJob(app *App, program string) host.Job {
 		Args:     []string{"ensure"},
 		Interval: ensureInterval,
 		Env: map[string]string{
-			"PATH": filepath.Dir(program) + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
+			"PATH": jobPATH(app, program),
 			"HOME": app.Home,
 		},
 		LogPath: filepath.Join(app.LogDir(), "nx-station.launchd.log"),
 	}
+}
+
+// jobPATH returns the PATH for the launchd job as a colon-separated list. It holds,
+// in order: the folder of the claude found by lookPathOf (when found), the folder of
+// program, <Home>/.local/bin, then /opt/homebrew/bin, /usr/local/bin, /usr/bin and
+// /bin. Empty entries are skipped and a repeated folder keeps its first position.
+func jobPATH(app *App, program string) string {
+	var dirs []string
+	if p, err := lookPathOf(app)("claude"); err == nil {
+		dirs = append(dirs, filepath.Dir(p))
+	}
+	if program != "" {
+		dirs = append(dirs, filepath.Dir(program))
+	}
+	dirs = append(dirs, filepath.Join(app.Home, ".local", "bin"),
+		"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")
+	seen := make(map[string]bool, len(dirs))
+	var out []string
+	for _, d := range dirs {
+		if d == "" || seen[d] {
+			continue
+		}
+		seen[d] = true
+		out = append(out, d)
+	}
+	return strings.Join(out, ":")
 }
 
 // launchd returns the scheduler for the user's LaunchAgents folder.
