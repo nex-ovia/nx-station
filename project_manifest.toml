@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "redesign: T1-T10 done, T11 next"
-current_focus = "T11 CI + release workflows via haiku (opus review). T10 merged: 5 integration tests green in 13s, no leftovers."
+phase         = "redesign: T1-T12 code done, T13 docs next"
+current_focus = "T13 README/CHANGELOG/architecture via haiku. T11+T12 merged (actionlint clean, formula renders, ruby -c OK)."
 last_commit   = "227b8e1 integration: split harness from tests (<300 lines), stub parses args with flag pkg (coderev 0) (2026-12-05)"
 
 [problem]
@@ -91,7 +91,7 @@ done = ["actionlint clean", "opus review"]
 
 [[tasks]]
 id = "T12"
-do = "Formula/nx-station.rb from PREBUILT release tarballs per arch (on_arm/on_intel url+sha256); no go build dependency; depends_on tmux"
+do = "Formula from PREBUILT release tarballs per arch (on_arm/on_intel url+sha256); no go dependency; depends_on tmux. Rendered by packaging/render-formula.sh in release.yml (T11)."
 worker = "haiku"
 done = ["brew audit --strict --new pass", "brew install from local tap + brew test pass"]
 
