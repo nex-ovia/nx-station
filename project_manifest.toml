@@ -24,6 +24,62 @@ delivery_review = "human"
 parallel = 4
 rule     = "dispatch every task whose depends_on are all merged; never serialize independent threads"
 
+# Quality and security gates. Every stage must pass before the next; a task is not "done" until [checks.task] passes.
+# Tools are pinned; bump deliberately. Findings are fixed, or suppressed in code with `#nosec <rule> -- <reason>` (never in config).
+[checks]
+policy = "block on any finding at or above the stage's fail_on; suppressions need an inline reason and opus review"
+
+[checks.tools]
+gofmt         = "go toolchain"
+go_vet        = "go toolchain"
+golangci_lint = "github.com/golangci/golangci-lint/v2@v2.15.0"
+govulncheck   = "golang.org/x/vuln/cmd/govulncheck@v1.10.0"
+gosec         = "github.com/securego/gosec/v2/cmd/gosec@v2.30.0"
+gitleaks      = "github.com/zricethezav/gitleaks/v8@v8.30.1"
+actionlint    = "github.com/rhysd/actionlint/cmd/actionlint@v1.7.12"
+coderev       = "local coderev (nex-ovia)"
+
+[checks.task]        # every dispatched task, in its worktree, before merge into dev
+fail_on = "any"
+run = [
+  "test -z \"$(gofmt -l .)\"",
+  "go vet ./...",
+  "go test -race ./...",
+  "golangci-lint run ./...",
+  "gosec -quiet ./...",
+  "gitleaks git --no-banner --log-opts=dev..HEAD",
+  "coderev <changed pkgs> --json   # blockers fail; advisories reviewed",
+]
+
+[checks.ci]          # .github/workflows/ci.yml on push dev/main and PRs
+fail_on = "any"
+run = [
+  "go vet ./...", "go test -race ./...", "go test -tags integration -race ./internal/integration",
+  "golangci-lint run", "govulncheck ./...", "gosec ./...", "gitleaks git (full history)", "actionlint",
+]
+
+[checks.release]     # .github/workflows/release.yml, before any artifact is built
+fail_on = "any"
+run = [
+  "tag matches vX.Y.Z and commit is on origin/main",
+  "everything in [checks.ci]",
+  "govulncheck -mode=binary on each built binary",
+  "build provenance attestation (actions/attest-build-provenance) for tarballs",
+]
+
+[checks.supply_chain]
+actions        = "third-party GitHub Actions pinned to full commit SHA (tag in a trailing comment)"
+go_deps        = "go.sum committed; new direct dependency needs planner approval and a [checks.tools]-style pin in [planned.redesign] dependencies"
+secrets        = "TAP_TOKEN = fine-grained PAT, repo nex-ovia/homebrew-tap only, contents read/write, 1-year expiry"
+licenses       = "dependencies must be MIT/BSD/Apache-2.0 compatible (current: toml MIT, cobra Apache-2.0, pflag BSD-3, mousetrap Apache-2.0)"
+
+[checks.baseline]    # last full run, 2026-12-05 on dev 8149ef1, pinned tool versions
+govulncheck = "0 vulnerabilities"
+gosec       = "23 findings, all triaged non-exploitable; to be annotated in T15"
+gitleaks    = "0 leaks (gitleaks v8.30.1, full history)"
+golangci    = "25 findings (17 errcheck, 3 revive, 1 staticcheck, 1 errorlint, 1 gocyclo, 2 typecheck-tmp); fixed in T15b"
+coderev     = "0 blockers"
+
 [git]
 strategy = "worktree-per-task"       # agent-dispatcher creates feat/<id> worktree off dev; merged into dev locally after review
 release  = "main only (dev -> main PR, tag on main)"
@@ -134,9 +190,25 @@ worker = "haiku"
 done = ["human review"]
 
 [[tasks]]
+id = "T15a"
+thread = "security-ci"
+depends_on = ["T11"]
+do = "Workflows: pin actions to commit SHAs; add govulncheck, gosec, gitleaks, actionlint to ci.yml and release.yml; govulncheck -mode=binary + attest-build-provenance in release; document TAP_TOKEN scope"
+worker = "haiku"
+done = ["[checks.task] pass", "actionlint clean", "opus review"]
+
+[[tasks]]
+id = "T15b"
+thread = "security-code"
+depends_on = ["T9"]
+do = "Annotate each triaged gosec finding with #nosec <rule> -- <reason> (or fix: G104 -> explicit `_ =` with reason); gosec ./... returns 0; golangci-lint run returns 0 (fix errcheck/revive/staticcheck/errorlint/gocyclo for real, no blanket excludes); README one-line account-security note"
+worker = "haiku"
+done = ["gosec 0", "golangci-lint 0", "[checks.task] pass", "opus review"]
+
+[[tasks]]
 id = "T14"
 thread = "delivery"
-depends_on = ["T10", "T11", "T12", "T13"]
+depends_on = ["T10", "T11", "T12", "T13", "T15a", "T15b"]
 do = "Delivery: dev->main PR, tag v0.1.0 on main, brew install on mini, migrate rc-enroll config/launchd/skill, phone+web e2e"
 worker = "human + opus"
 done = ["delivery_review = human sign-off"]
