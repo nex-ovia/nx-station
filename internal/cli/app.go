@@ -39,6 +39,9 @@ type Env struct {
 	Exec     host.Exec                         // host.OSExec in production
 	LookPath func(name string) (string, error) // exec.LookPath when nil
 	Version  string
+	// Executable is the path of the running binary (os.Executable in production);
+	// setup copies it into place when no nx-station is on the PATH.
+	Executable string
 }
 
 // ConfigPath returns <Home>/.config/nx-station/config.toml.
