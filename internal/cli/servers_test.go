@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/nex-ovia/nx-station/internal/config"
+	"github.com/nex-ovia/nx-station/internal/host"
+	"github.com/nex-ovia/nx-station/internal/station"
 )
 
 // noProcsExec answers like a quiet machine: pgrep finds nothing (exit 1, no output)
@@ -102,6 +104,26 @@ func TestTrustWritesClaudeJSON(t *testing.T) {
 	}
 	if !strings.HasPrefix(out.String(), "trusted x") {
 		t.Fatalf("stdout = %q, want prefix %q", out.String(), "trusted x")
+	}
+}
+
+func TestServerLabel(t *testing.T) {
+	tests := []struct {
+		name string
+		row  station.Server
+		want string
+	}{
+		{"no pids", station.Server{}, "idle"},
+		{"pids, empty state", station.Server{PIDs: []int{1}}, "running"},
+		{"pids, connected", station.Server{PIDs: []int{1}, State: host.Connected}, "connected"},
+		{"no pids, connected", station.Server{State: host.Connected}, "idle"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := serverLabel(tt.row); got != tt.want {
+				t.Fatalf("serverLabel() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

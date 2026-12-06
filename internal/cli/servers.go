@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/nex-ovia/nx-station/internal/host"
 	"github.com/nex-ovia/nx-station/internal/station"
 	"github.com/spf13/cobra"
 )
@@ -54,7 +53,7 @@ func addCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command
 			if o.Changed {
 				app.Done("started " + o.Server)
 			} else {
-				app.Done(fmt.Sprintf("already started: %s, state: %s", o.Server, stateLabel(o.State)))
+				app.Done(fmt.Sprintf("already started: %s, state: %s", o.Server, serverLabel(station.Server{State: o.State, PIDs: o.PIDs})))
 			}
 			return nil
 		},
@@ -148,12 +147,16 @@ func firstArg(args []string) string {
 	return args[0]
 }
 
-// stateLabel shows a server state, with "running" standing in for an empty state.
-func stateLabel(s host.State) string {
-	if s == "" {
+// serverLabel shows a row's state: "idle" when no process is up, "running" when a
+// process is up but its state is not captured yet, else the captured state.
+func serverLabel(r station.Server) string {
+	if len(r.PIDs) == 0 {
+		return "idle"
+	}
+	if r.State == "" {
 		return "running"
 	}
-	return string(s)
+	return string(r.State)
 }
 
 // summarize builds the one-line list output: "servers: spec=state, ..." for the
@@ -162,7 +165,7 @@ func summarize(rows []station.Server) string {
 	var parts []string
 	for _, r := range rows {
 		if len(r.PIDs) > 0 {
-			parts = append(parts, r.Spec+"="+stateLabel(r.State))
+			parts = append(parts, r.Spec+"="+serverLabel(r))
 		}
 	}
 	if len(parts) == 0 {
@@ -178,6 +181,6 @@ func logRows(app *App, rows []station.Server) {
 			continue
 		}
 		app.Log.Info("server", "server", r.Server, "path", r.Path,
-			"trusted", r.Trusted, "state", stateLabel(r.State), "pids", r.PIDs)
+			"trusted", r.Trusted, "state", serverLabel(r), "pids", r.PIDs)
 	}
 }
