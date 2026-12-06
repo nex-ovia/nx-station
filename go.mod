@@ -1,6 +1,6 @@
 module github.com/nex-ovia/nx-station
 
-go 1.22
+go 1.27.4
 
 require (
 	github.com/BurntSushi/toml v1.4.0
