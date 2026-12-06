@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "redesign: T1-T15 done; T14 delivery awaiting approval"
-current_focus = "CI fix: go directive 1.22 -> 1.27.4 (CI used go1.22.12; cli test binary aborted: dyld missing LC_UUID on macOS runner). Then T14 step 3."
+phase         = "post-0.1.0 fixes"
+current_focus = "launchd PATH fix merged; mini migrated to nx-station"
 last_commit   = "32be07f build: require Go 1.27.4 (go1.22 test binaries abort on macOS runner: missing LC_UUID) (2026-12-05)"
 
 [problem]
