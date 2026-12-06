@@ -3,7 +3,7 @@ project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
 phase         = "redesign: T1-T13 done; T14 delivery awaiting approval"
 current_focus = "T14 delivery: needs user go-ahead for GitHub publish steps; Homebrew link error (root-owned /opt/homebrew/opt/tailscale) still blocks local brew install."
-last_commit   = "2966569 T11 ci/release: macOS CI (race + integration + golangci), main-only tagged release, prebuilt darwin tarballs, tap formula render via TAP_TOKEN (2026-12-05)"
+last_commit   = "8149ef1 T13 docs: 40-line README with requirements table, CHANGELOG 0.1.0, architecture doc, skill updated to final CLI (2026-12-05)"
 
 [problem]
 statement = "Starting Claude Code sessions on my own machines from phone/web needs the Desktop app or a manually started `claude rc`; servers die on network loss, nested repos collide, nothing tracks what runs where."
