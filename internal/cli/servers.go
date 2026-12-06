@@ -1,0 +1,183 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nex-ovia/nx-station/internal/host"
+	"github.com/nex-ovia/nx-station/internal/station"
+	"github.com/spf13/cobra"
+)
+
+// init registers the server commands with the root command.
+func init() {
+	commands = append(commands, listCommand, addCommand, stopCommand, trustCommand, ensureCommand)
+}
+
+// listCommand builds `list [root]`, which shows the servers that have processes.
+func listCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command {
+	return &cobra.Command{
+		Use:   "list [root]",
+		Short: "list running Remote Control servers",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			app, err := get("list", true)
+			if err != nil {
+				return err
+			}
+			rows, err := app.Service().List(firstArg(args))
+			if err != nil {
+				return err
+			}
+			logRows(app, rows)
+			app.Done(summarize(rows))
+			return nil
+		},
+	}
+}
+
+// addCommand builds `add <root>[/<repo>]`, which starts one server.
+func addCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command {
+	return &cobra.Command{
+		Use:   "add <root>[/<repo>]",
+		Short: "start a Remote Control server",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			app, err := get("add", true)
+			if err != nil {
+				return err
+			}
+			o, err := app.Service().Add(args[0])
+			if err != nil {
+				return err
+			}
+			if o.Changed {
+				app.Done("started " + o.Server)
+			} else {
+				app.Done(fmt.Sprintf("already started: %s, state: %s", o.Server, stateLabel(o.State)))
+			}
+			return nil
+		},
+	}
+}
+
+// stopCommand builds `stop <root>[/<repo>]`, which stops one server.
+func stopCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command {
+	return &cobra.Command{
+		Use:   "stop <root>[/<repo>]",
+		Short: "stop a Remote Control server",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			app, err := get("stop", true)
+			if err != nil {
+				return err
+			}
+			o, err := app.Service().Stop(args[0])
+			if err != nil {
+				return err
+			}
+			if o.Changed {
+				app.Done("stopped " + o.Server)
+			} else {
+				app.Done("not running: " + o.Server)
+			}
+			return nil
+		},
+	}
+}
+
+// trustCommand builds `trust <root>[/<repo>]`, which marks the folder trusted for Claude.
+func trustCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command {
+	return &cobra.Command{
+		Use:   "trust <root>[/<repo>]",
+		Short: "mark a server's folder as trusted in ~/.claude.json",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			app, err := get("trust", true)
+			if err != nil {
+				return err
+			}
+			o, err := app.Service().Trust(args[0])
+			if err != nil {
+				return err
+			}
+			if o.Changed {
+				app.Done("trusted " + args[0])
+			} else {
+				app.Done("already trusted: " + args[0])
+			}
+			return nil
+		},
+	}
+}
+
+// ensureCommand builds `ensure`, which passes the preflight gate and then starts
+// every always-on root whose server is down.
+func ensureCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command {
+	return &cobra.Command{
+		Use:   "ensure",
+		Short: "start every always-on server that is down",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			app, err := get("ensure", true)
+			if err != nil {
+				return err
+			}
+			if err := preflightGate(app); err != nil {
+				return err
+			}
+			started, err := app.Service().Ensure()
+			if err != nil {
+				return err
+			}
+			if len(started) == 0 {
+				app.Done("ensure: all up")
+			} else {
+				app.Done("ensure: started " + strings.Join(started, ", "))
+			}
+			return nil
+		},
+	}
+}
+
+// firstArg returns args[0], or "" when there are no args.
+func firstArg(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	return args[0]
+}
+
+// stateLabel shows a server state, with "running" standing in for an empty state.
+func stateLabel(s host.State) string {
+	if s == "" {
+		return "running"
+	}
+	return string(s)
+}
+
+// summarize builds the one-line list output: "servers: spec=state, ..." for the
+// rows that have processes, or "servers: none".
+func summarize(rows []station.Server) string {
+	var parts []string
+	for _, r := range rows {
+		if len(r.PIDs) > 0 {
+			parts = append(parts, r.Spec+"="+stateLabel(r.State))
+		}
+	}
+	if len(parts) == 0 {
+		return "servers: none"
+	}
+	return "servers: " + strings.Join(parts, ", ")
+}
+
+// logRows writes one INFO "server" record for each row that is running or trusted.
+func logRows(app *App, rows []station.Server) {
+	for _, r := range rows {
+		if len(r.PIDs) == 0 && !r.Trusted {
+			continue
+		}
+		app.Log.Info("server", "server", r.Server, "path", r.Path,
+			"trusted", r.Trusted, "state", stateLabel(r.State), "pids", r.PIDs)
+	}
+}

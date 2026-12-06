@@ -1,0 +1,327 @@
+[context]
+project       = "nx-station"
+summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
+phase         = "redesign: T1-T15 done; T14 delivery awaiting approval"
+current_focus = "CI fix: go directive 1.22 -> 1.27.4 (CI used go1.22.12; cli test binary aborted: dyld missing LC_UUID on macOS runner). Then T14 step 3."
+last_commit   = "32be07f build: require Go 1.27.4 (go1.22 test binaries abort on macOS runner: missing LC_UUID) (2026-12-05)"
+
+[problem]
+statement = "Starting Claude Code sessions on my own machines from phone/web needs the Desktop app or a manually started `claude rc`; servers die on network loss, nested repos collide, nothing tracks what runs where."
+
+[goal]
+expected_delivery = "nx-station: one brew-installed binary (no Go/toolchain needed by users) that keeps Remote Control servers up per device root, with doctor/preflight, tests, versioned config, released from main only. Approved by Amit."
+
+[roles]
+planner         = "opus"
+worker          = ["haiku"]          # no local models for execution for now
+review          = ["coderev"]
+aireview        = ["opus"]
+delivery_review = "human"
+
+[execution]
+# Tasks with no unmet depends_on run in parallel (one worktree each, up to `parallel`).
+# Tasks that depend on each other share a `thread` and run in order in that thread.
+parallel = 4
+rule     = "dispatch every task whose depends_on are all merged; never serialize independent threads"
+
+# Quality and security gates. Every stage must pass before the next; a task is not "done" until [checks.task] passes.
+# Tools are pinned; bump deliberately. Findings are fixed, or suppressed in code with `#nosec <rule> -- <reason>` (never in config).
+[checks]
+policy = "block on any finding at or above the stage's fail_on; suppressions need an inline reason and opus review"
+
+[checks.tools]
+gofmt         = "go toolchain"
+go_vet        = "go toolchain"
+golangci_lint = "github.com/golangci/golangci-lint/v2@v2.15.0"
+govulncheck   = "golang.org/x/vuln/cmd/govulncheck@v1.10.0"
+gosec         = "github.com/securego/gosec/v2/cmd/gosec@v2.30.0"
+gitleaks      = "github.com/zricethezav/gitleaks/v8@v8.30.1"
+actionlint    = "github.com/rhysd/actionlint/cmd/actionlint@v1.7.12"
+coderev       = "local coderev (nex-ovia)"
+
+[checks.task]        # every dispatched task, in its worktree, before merge into dev
+fail_on = "any"
+run = [
+  "test -z \"$(gofmt -l .)\"",
+  "go vet ./...",
+  "go test -race ./...",
+  "golangci-lint run ./...",
+  "gosec -quiet ./...",
+  "gitleaks git --no-banner --log-opts=dev..HEAD",
+  "coderev <changed pkgs> --json   # blockers fail; advisories reviewed",
+]
+
+[checks.ci]          # .github/workflows/ci.yml on push dev/main and PRs
+fail_on = "any"
+run = [
+  "go vet ./...", "go test -race ./...", "go test -tags integration -race ./internal/integration",
+  "golangci-lint run", "govulncheck ./...", "gosec ./...", "gitleaks git (full history)", "actionlint",
+]
+
+[checks.release]     # .github/workflows/release.yml, before any artifact is built
+fail_on = "any"
+run = [
+  "runs only on push to main; version = first ## [X.Y.Z] in CHANGELOG; skipped if tag exists",
+  "everything in [checks.ci]",
+  "govulncheck -mode=binary on each built binary",
+  "build provenance attestation (actions/attest-build-provenance) for tarballs",
+]
+
+[checks.supply_chain]
+actions        = "third-party GitHub Actions pinned to full commit SHA (tag in a trailing comment)"
+go_deps        = "go.sum committed; new direct dependency needs planner approval and a [checks.tools]-style pin in [planned.redesign] dependencies"
+secrets        = "TAP_TOKEN = fine-grained PAT, repo nex-ovia/homebrew-tap only, contents read/write, 1-year expiry"
+licenses       = "dependencies must be MIT/BSD/Apache-2.0 compatible (current: toml MIT, cobra Apache-2.0, pflag BSD-3, mousetrap Apache-2.0)"
+
+[checks.baseline]    # last full run, 2026-12-05 on dev after T15, pinned tool versions: ALL GREEN
+gofmt       = "0"
+go_vet      = "0"
+tests       = "9 pkgs + 5 integration pass (race)"
+golangci    = "0"
+gosec       = "0 (14 inline #nosec, each with rule + reason)"
+govulncheck = "0 vulnerabilities"
+gitleaks    = "0 leaks (full history)"
+actionlint  = "0"
+actions     = "4 pinned to verified commit SHAs"
+
+[git]
+strategy = "worktree-per-task"       # agent-dispatcher creates feat/<id> worktree off dev; merged into dev locally after review
+release  = "main only: dev -> main PR, auto-merge when required check `test` passes; push to main releases the CHANGELOG version"
+
+# no task, no worker. done = gates the dispatcher + reviews must pass.
+[[tasks]]
+id = "T1"
+thread = "core"
+depends_on = []
+do = "internal/config: types, Validate, Expand, FindRoot, Load (schema migration), Save (atomic) + tests"
+worker = "sonnet"                    # ran before the haiku rule; kept, pending review
+done = ["go vet + go test -race ./internal/config pass", "coderev clean", "opus review"]
+
+[[tasks]]
+id = "T2"
+thread = "core"
+depends_on = ["T1"]
+do = "internal/target: Resolve(cfg, 'root[/repo]') -> Target{Server, Path, Window, Spawn} + table tests"
+worker = "haiku"
+done = ["tests pass", "coderev clean"]
+
+[[tasks]]
+id = "T3"
+thread = "logx"
+depends_on = []
+do = "internal/logx: slog logfmt setup, size rotation, `log show` diff renderer + golden test"
+worker = "haiku"
+done = ["tests pass", "coderev clean"]
+
+[[tasks]]
+id = "T4"
+thread = "trust"
+depends_on = []
+do = "internal/trust: set hasTrustDialogAccepted for one path via encoding/json, backup, shrink guard + temp-file tests"
+worker = "haiku"
+done = ["tests pass", "coderev clean", "opus review (touches ~/.claude.json)"]
+
+[[tasks]]
+id = "T5"
+thread = "preflight"
+depends_on = []
+do = "internal/preflight: version parse/compare, rc flag probe, login check, fix/prompt decision + tests"
+worker = "haiku"
+done = ["tests pass", "coderev clean"]
+
+[[tasks]]
+id = "T6"
+thread = "core"
+depends_on = ["T1", "T2"]
+do = "internal/host, split: T6a pure (PaneState, RCCommand, pgrep patterns), T6b tmux+pgrep adapters + Clock, T6c launchd adapter + plist"
+worker = "haiku"
+done = ["tests pass", "coderev clean"]
+
+[[tasks]]
+id = "T7"
+thread = "core"
+depends_on = ["T1", "T2", "T4", "T6"]
+do = "internal/station: Service Add/Stop/List/Ensure/Trust over ports, typed errors + fake-based tests"
+worker = "haiku"
+done = ["tests pass", "coderev clean", "opus review"]
+
+[[tasks]]
+id = "T8"
+thread = "skill"
+depends_on = []
+do = "internal/skill: embedded SKILL.md + Install(home)"
+worker = "haiku"
+done = ["tests pass"]
+
+[[tasks]]
+id = "T9"
+thread = "cli"
+depends_on = ["T3", "T5", "T7", "T8"]
+do = "cmd/nx-station: cobra commands wiring, exit codes 0/1/2/3, version cmd; delete prototype main.go"
+worker = "haiku"
+done = ["go build ./... && go test ./... pass", "coderev clean"]
+
+[[tasks]]
+id = "T10"
+thread = "cli"
+depends_on = ["T7"]
+do = "integration tests: real tmux + stub claude replaying testdata/rc-screens, temp HOME"
+worker = "haiku"
+done = ["go test -tags integration ./... pass on macOS"]
+
+[[tasks]]
+id = "T11"
+thread = "release"
+depends_on = ["T9"]
+do = "CI (vet, test -race, golangci-lint) + release workflow: refuse tag not on origin/main, darwin arm64/amd64 tarballs, checksums, GH release, bump tap via TAP_TOKEN"
+worker = "haiku"
+done = ["actionlint clean", "opus review"]
+
+[[tasks]]
+id = "T12"
+thread = "release"
+depends_on = ["T11"]
+do = "Formula from PREBUILT release tarballs per arch (on_arm/on_intel url+sha256); no go dependency; depends_on tmux. Rendered by packaging/render-formula.sh in release.yml (T11)."
+worker = "haiku"
+done = ["brew audit --strict --new pass", "brew install from local tap + brew test pass"]
+
+[[tasks]]
+id = "T13"
+thread = "docs"
+depends_on = ["T9"]
+do = "README <=40 lines (purpose, install, commands, deps + support table), CHANGELOG.md, docs/architecture.md (one diagram)"
+worker = "haiku"
+done = ["human review"]
+
+[[tasks]]
+id = "T15a"
+thread = "security-ci"
+depends_on = ["T11"]
+do = "Workflows: pin actions to commit SHAs; add govulncheck, gosec, gitleaks, actionlint to ci.yml and release.yml; govulncheck -mode=binary + attest-build-provenance in release; document TAP_TOKEN scope"
+worker = "haiku"
+done = ["[checks.task] pass", "actionlint clean", "opus review"]
+
+[[tasks]]
+id = "T15b"
+thread = "security-code"
+depends_on = ["T9"]
+do = "Annotate each triaged gosec finding with #nosec <rule> -- <reason> (or fix: G104 -> explicit `_ =` with reason); gosec ./... returns 0; golangci-lint run returns 0 (fix errcheck/revive/staticcheck/errorlint/gocyclo for real, no blanket excludes); README one-line account-security note"
+worker = "haiku"
+done = ["gosec 0", "golangci-lint 0", "[checks.task] pass", "opus review"]
+
+[[tasks]]
+id = "T14"
+thread = "delivery"
+depends_on = ["T10", "T11", "T12", "T13", "T15a", "T15b"]
+do = "Delivery: dev->main PR, tag v0.1.0 on main, brew install on mini, migrate rc-enroll config/launchd/skill, phone+web e2e"
+worker = "human + opus"
+done = ["delivery_review = human sign-off"]
+
+[planned.redesign]
+status = "approved 2026-12-05"
+why    = "Prototype is one 900-line main.go: no tests, no seams, side effects mixed with logic, undeclared deps."
+
+layout = [
+  "cmd/nx-station/main.go      : CLI wiring only (cobra commands -> station.Service)",
+  "internal/config             : Config/Root types, Load/Save, Validate (safe names, abs paths, limits)",
+  "internal/target             : Resolve(cfg, 'root[/repo]') -> Target{Server, Path, Window, Spawn}  (pure)",
+  "internal/station            : Service{Add, Stop, List, Ensure, Trust} over ports below (business rules)",
+  "internal/host               : ports + adapters: Terminal (tmux), Procs (pgrep), Scheduler (launchd)",
+  "internal/trust              : ~/.claude.json edit via encoding/json (drops jq), backup, shrink guard",
+  "internal/logx               : slog setup, rotation, `log show` diff renderer",
+  "internal/skill              : embedded SKILL.md + install",
+]
+
+patterns = [
+  "Ports & adapters: station depends on interfaces (Terminal, Procs, Scheduler, Clock); real adapters in host, fakes in tests",
+  "Constructor injection: station.New(cfg, deps) - no package globals (home, logger, logFile become fields)",
+  "Pure core: Resolve, paneState, slug, guessFolder, log rendering are side-effect free and table-tested",
+  "Typed errors: ErrNotTrusted, ErrMaxServers, ErrExited, ErrUnknownRoot -> CLI maps to one-line messages + exit codes",
+]
+
+tests = [
+  "config: load/save round-trip, validation table",
+  "target: resolve table (root, root/repo, git vs non-git spawn, unknown root)",
+  "station: Add with fake Terminal/Procs - already connected, not trusted, max_servers refusal, exited, trust prompt restart",
+  "trust: temp ~/.claude.json - sets only the one key, preserves others, writes backup, refuses on shrink",
+  "logx: rotation at size, show renderer golden output",
+  "CI: go vet, go test -race, golangci-lint, build darwin arm64/amd64",
+]
+
+dependencies = [
+  "github.com/BurntSushi/toml  - config file",
+  "github.com/spf13/cobra      - subcommands, help, shell completion",
+  "runtime: claude (Claude Code CLI), tmux, launchd (macOS) - jq removed",
+]
+
+readme = "<= 55 lines: purpose, why-on-top-of-claude-rc table + audience, install, commands, requirements table, not supported, links."
+
+execution = "See [[tasks]]: one task per dispatcher job, worker haiku, sequential, each merged into dev after review."
+
+[planned.redesign.preflight]
+# internal/preflight: Check(deps) -> []Finding{Name, Found, Version, Min, Fix}; pure parsing, exec behind Procs port.
+command  = "nx-station doctor  (also runs first in setup, and in add/ensure when a check is stale)"
+checks   = [
+  "macOS            : runtime.GOOS == darwin, else exit 2 'unsupported OS'",
+  "claude           : on PATH; `claude --version` >= min; `claude remote-control --help` exposes --name --spawn --capacity (feature probe, not just version)",
+  "claude login     : `claude auth status` reports logged in",
+  "tmux             : on PATH; `tmux -V` >= min",
+  "launchd          : `launchctl print gui/<uid>` succeeds",
+]
+on_missing = [
+  "TTY + Homebrew present : print the exact fix, ask 'Install tmux with brew? [y/N]'; run only on y",
+  "claude missing         : never auto-install; print the official install command/link and exit 3",
+  "claude not logged in   : print 'run: claude auth login' and exit 3",
+  "non-TTY (skill, launchd): no prompts; one-line error with the fix + log link, exit 3",
+  "launchd ensure job     : logs ERROR with the fix once per hour (no spam), does not start servers",
+]
+exit_codes = "0 ok, 1 runtime error, 2 unsupported platform, 3 missing/outdated dependency"
+tests      = "version parse/compare table; probe-output parsing; prompt decision table (tty x brew x dep)"
+
+[planned.redesign.versioning]
+scheme        = "SemVer tags vX.Y.Z. 0.x: minor may break config/CLI (noted in CHANGELOG). 1.0 after a month of daily use on 2 devices."
+version_cmd   = "nx-station version -> version, commit, build date, go version (ldflags)"
+config_schema = "config.toml gets schema_version = 1; Load migrates older schemas forward and writes a backup; newer-than-supported -> exit 3 'upgrade nx-station'"
+changelog     = "CHANGELOG.md (Keep a Changelog); release notes generated from it"
+release       = "Releases ONLY from main: dev->main PR auto-merges once required check `test` passes (main protected, auto-merge on). Push to main -> release workflow reads the top ## [X.Y.Z] in CHANGELOG, skips if tag vX.Y.Z exists, else -> CI test -> darwin arm64/amd64 tarballs + checksums -> GitHub release (creates tag vX.Y.Z at the main commit) -> commits formula url+sha256 to nex-ovia/homebrew-tap (default branch) using secret TAP_TOKEN (user-provided)."
+support_matrix = [
+  "README table: nx-station version | min Claude Code | min tmux | macOS",
+  "Initial mins = versions verified on the mini (2026-12-05): Claude Code 2.1.337, tmux 3.6b, macOS 27.2.1",
+  "Lower mins only after CI/manual test proves them; feature probe guards Claude Code flag changes between versions",
+]
+
+[planned.redesign.testing]
+levels = [
+  "unit        : every internal pkg, fakes for Terminal/Procs/Scheduler/Clock; no tmux, no claude; runs everywhere (go test -race)",
+  "integration : real tmux + a stub `claude` script on PATH that prints the real rc screens (Ready, Connected, trust prompt, exit); covers add/stop/list/ensure/max_servers/restart; temp HOME, never touches the user's ~/.claude.json",
+  "launchd     : setup in temp HOME on a CI runner -> plist written, `launchctl print` shows job, bootout cleans up",
+  "e2e (manual, release checklist): real Claude Code on the mini - add root, start session from phone + web, worktree created, stop, network drop -> ensure recovers",
+]
+ci_matrix = [
+  "GitHub macOS runners: arm64 (macos-latest) + Intel if GitHub still offers one at release time",
+  "tmux: Homebrew current (+ oldest version claimed in the support table, built from source in CI)",
+  "Claude Code: stub for CI (no login possible in CI); real version is covered by the manual e2e and recorded per release",
+]
+fixtures = "testdata/rc-screens/*.txt captured from real `claude rc` output per Claude Code version; refreshed when the feature probe or e2e finds a change"
+
+[planned.redesign.support]
+# Each row lands in README as: condition | status | basis (tested / probe / untested)
+supported = [
+  "macOS arm64 + Intel, versions in the support table             | tested (CI + mini)",
+  "Install: brew tap, release tarball, go install                 | tested (CI)",
+  "Claude Code logged in with a claude.ai subscription            | tested (mini, e2e)",
+  "Roots: git repo (worktree per session) and plain folder (same-dir) | tested",
+  "Nested repos inside a root (root/repo servers)                 | tested",
+  "Several devices on one account (names prefixed by device)       | tested once a 2nd device is enrolled",
+]
+degraded = [
+  "Network drop > ~10 min: rc exits; ensure restarts always_on roots within 5 min, repo servers stay down until `add` | observed",
+  "Laptop sleep: servers drop while asleep; ensure restarts on wake                                                   | untested",
+  "Claude Code update changes rc flags/screens: doctor feature probe fails -> exit 3 with message, no silent misbehaviour | probe",
+]
+unsupported = [
+  "Linux / Windows (no launchd; port = new Scheduler adapter: systemd user unit)  | by design for v0.x",
+  "Claude Code API-key auth (no claude.ai account)                               | untested, expected unsupported",
+  "Team/Enterprise plans where admin disabled Remote Control                     | untested",
+  "Agents other than Claude Code                                                 | by design",
+]
