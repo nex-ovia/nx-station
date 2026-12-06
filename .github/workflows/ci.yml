@@ -1,14 +1,48 @@
 name: ci
+
 on:
   push:
     branches: [dev, main]
   pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  build:
+  test:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: go vet ./... && go build ./... && go run . version
+          cache: true
+
+      - name: Install tmux (integration tests)
+        run: brew install tmux
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race ./...
+
+      - name: Integration test
+        run: go test -tags integration -race ./internal/integration
+
+      - name: Lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.1.6
+
+      - name: Build (arm64 and amd64)
+        run: |
+          set -euo pipefail
+          for arch in arm64 amd64; do
+            GOOS=darwin GOARCH="$arch" go build -o "$RUNNER_TEMP/nx-station-$arch" ./cmd/nx-station
+          done

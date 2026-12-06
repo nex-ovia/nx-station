@@ -1,27 +1,168 @@
 name: release
+
 on:
   push:
     tags: ["v*"]
+
 permissions:
-  contents: write
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  release:
+  verify:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check tag format and that tag commit is on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag_re='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          if [[ ! $TAG =~ $tag_re ]]; then
+            echo "::error::tag '$TAG' must match vX.Y.Z"
+            exit 1
+          fi
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::release tags must be on main"
+            exit 1
+          fi
+
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: build
+          cache: true
+
+      - name: Install tmux (integration tests)
+        run: brew install tmux
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race ./...
+
+      - name: Integration test
+        run: go test -tags integration -race ./internal/integration
+
+  build:
+    needs: verify
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    outputs:
+      sha_arm64: ${{ steps.sums.outputs.arm64 }}
+      sha_amd64: ${{ steps.sums.outputs.amd64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build and package
         run: |
-          V=${GITHUB_REF_NAME#v}
-          mkdir dist
-          for A in arm64 amd64; do
-            GOOS=darwin GOARCH=$A go build -trimpath -ldflags "-s -w -X main.version=$V" -o nx-station .
-            tar -czf dist/nx-station_${V}_darwin_${A}.tar.gz nx-station LICENSE README.md
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          for arch in arm64 amd64; do
+            mkdir -p "dist/$arch"
+            CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X main.version=${VERSION}" \
+              -o "dist/$arch/nx-station" ./cmd/nx-station
+            cp LICENSE README.md "dist/$arch/"
+            tar -czf "dist/nx-station_${VERSION}_darwin_${arch}.tar.gz" \
+              -C "dist/$arch" nx-station LICENSE README.md
           done
-          (cd dist && shasum -a 256 *.tar.gz > checksums.txt)
-      - name: publish
+          (cd dist && shasum -a 256 nx-station_*.tar.gz > checksums.txt)
+
+      - id: sums
+        name: Expose archive checksums
+        run: |
+          set -euo pipefail
+          echo "arm64=$(awk '/darwin_arm64\.tar\.gz$/ {print $1}' dist/checksums.txt)" >> "$GITHUB_OUTPUT"
+          echo "amd64=$(awk '/darwin_amd64\.tar\.gz$/ {print $1}' dist/checksums.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ver="${VERSION#v}"
+          notes_file="$RUNNER_TEMP/release-notes.md"
+          if [[ -f CHANGELOG.md ]]; then
+            awk -v hdr="## [${ver}]" 'index($0, hdr) == 1 {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > "$notes_file"
+          else
+            : > "$notes_file"
+          fi
+          if [[ -s "$notes_file" ]] && grep -q '[^[:space:]]' "$notes_file"; then
+            gh release create "$VERSION" dist/*.tar.gz dist/checksums.txt --notes-file "$notes_file"
+          else
+            gh release create "$VERSION" dist/*.tar.gz dist/checksums.txt --generate-notes
+          fi
+
+  tap:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: gate
+        name: Check TAP_TOKEN is set
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$TAP_TOKEN" ]]; then
+            echo "::notice::TAP_TOKEN is not set; skipping Homebrew tap update"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out nex-ovia/homebrew-tap
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: nex-ovia/homebrew-tap
+          token: ${{ secrets.TAP_TOKEN }}
+          path: tap
+
+      - name: Render formula
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          SHA_ARM: ${{ needs.build.outputs.sha_arm64 }}
+          SHA_AMD: ${{ needs.build.outputs.sha_amd64 }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p tap/Formula
+          bash packaging/render-formula.sh "$VERSION" "$SHA_ARM" "$SHA_AMD" > tap/Formula/nx-station.rb
+
+      - name: Commit and push formula
+        if: steps.gate.outputs.run == 'true'
+        working-directory: tap
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          git config user.name "nex-ovia-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/nx-station.rb
+          if git diff --cached --quiet; then
+            echo "::notice::formula already up to date"
+            exit 0
+          fi
+          git commit -m "nx-station ${VERSION}"
+          git push origin HEAD
