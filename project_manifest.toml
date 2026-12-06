@@ -61,7 +61,7 @@ run = [
 [checks.release]     # .github/workflows/release.yml, before any artifact is built
 fail_on = "any"
 run = [
-  "tag matches vX.Y.Z and commit is on origin/main",
+  "runs only on push to main; version = first ## [X.Y.Z] in CHANGELOG; skipped if tag exists",
   "everything in [checks.ci]",
   "govulncheck -mode=binary on each built binary",
   "build provenance attestation (actions/attest-build-provenance) for tarballs",
@@ -86,7 +86,7 @@ actions     = "4 pinned to verified commit SHAs"
 
 [git]
 strategy = "worktree-per-task"       # agent-dispatcher creates feat/<id> worktree off dev; merged into dev locally after review
-release  = "main only (dev -> main PR, tag on main)"
+release  = "main only: dev -> main PR, auto-merge when required check `test` passes; push to main releases the CHANGELOG version"
 
 # no task, no worker. done = gates the dispatcher + reviews must pass.
 [[tasks]]
@@ -283,7 +283,7 @@ scheme        = "SemVer tags vX.Y.Z. 0.x: minor may break config/CLI (noted in C
 version_cmd   = "nx-station version -> version, commit, build date, go version (ldflags)"
 config_schema = "config.toml gets schema_version = 1; Load migrates older schemas forward and writes a backup; newer-than-supported -> exit 3 'upgrade nx-station'"
 changelog     = "CHANGELOG.md (Keep a Changelog); release notes generated from it"
-release       = "Releases ONLY from main: tag vX.Y.Z on main (after dev->main PR). Workflow refuses a tag whose commit is not on origin/main -> CI test -> darwin arm64/amd64 tarballs + checksums -> GitHub release -> commits formula url+sha256 to nex-ovia/homebrew-tap (default branch) using secret TAP_TOKEN (user-provided)."
+release       = "Releases ONLY from main: dev->main PR auto-merges once required check `test` passes (main protected, auto-merge on). Push to main -> release workflow reads the top ## [X.Y.Z] in CHANGELOG, skips if tag vX.Y.Z exists, else -> CI test -> darwin arm64/amd64 tarballs + checksums -> GitHub release (creates tag vX.Y.Z at the main commit) -> commits formula url+sha256 to nex-ovia/homebrew-tap (default branch) using secret TAP_TOKEN (user-provided)."
 support_matrix = [
   "README table: nx-station version | min Claude Code | min tmux | macOS",
   "Initial mins = versions verified on the mini (2026-12-05): Claude Code 2.1.337, tmux 3.6b, macOS 27.2.1",

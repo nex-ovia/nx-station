@@ -50,5 +50,5 @@ flowchart TD
 
 - Unit: every package under `go test -race`, with fakes for tmux, pgrep, launchctl and the clock. No tmux or claude needed.
 - Integration: `go test -tags integration`. Real tmux, a stub `claude` on PATH, temp HOME. Never touches the real `~/.claude.json`.
-- CI (`macos-latest`): race tests, integration tests, golangci-lint. The release workflow repeats the tests and refuses tags not on `main`.
+- CI (`macos-latest`): race tests, integration tests, golangci-lint. The release workflow runs on push to `main`, repeats the tests, and releases the top CHANGELOG version unless its tag exists.
 - Manual e2e: real Claude Code on a device, from phone and claude.ai. Run before each release.
