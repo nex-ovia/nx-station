@@ -91,7 +91,11 @@ func Install(kitDir, claudeDir string, it LocalItem, stamp string) (backedUp boo
 		if err := copyOut(target, backup); err != nil {
 			return false, err
 		}
-		if err := os.RemoveAll(target); err != nil {
+		if folder && info.IsDir() {
+			if err := pruneStale(target, want); err != nil {
+				return false, err
+			}
+		} else if err := os.RemoveAll(target); err != nil {
 			return false, err
 		}
 		backedUp = true
@@ -121,6 +125,36 @@ func Install(kitDir, claudeDir string, it LocalItem, stamp string) (backedUp boo
 		}
 	}
 	return backedUp, nil
+}
+
+// pruneStale removes the allowlisted local files under dir that the kit no longer ships, then the directories
+// those removals left empty. Anything Files excludes (.env, bin/, logs, state, symlinks, ...) stays in place,
+// and dir itself is never removed.
+func pruneStale(dir string, want []fileEntry) error {
+	local, err := Files(os.DirFS(dir))
+	if err != nil {
+		return err
+	}
+	keep := make(map[string]bool, len(want))
+	for _, e := range want {
+		keep[e.rel] = true
+	}
+	for _, rel := range local {
+		if keep[rel] {
+			continue
+		}
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.Remove(p); err != nil {
+			return err
+		}
+		// os.Remove only deletes empty directories, so the first non-empty parent stops the walk up.
+		for d := filepath.Dir(p); d != dir; d = filepath.Dir(d) {
+			if os.Remove(d) != nil {
+				break
+			}
+		}
+	}
+	return nil
 }
 
 // readSource loads the kit-side files for an item: the allowlisted tree for folders, the file otherwise.

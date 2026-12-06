@@ -137,6 +137,60 @@ func TestInstallFolderKeepsExtraLocalFileInBackup(t *testing.T) {
 	}
 }
 
+func TestInstallFolderKeepsLocalOnlyFiles(t *testing.T) {
+	kit, claude := t.TempDir(), t.TempDir()
+	instWrite(t, filepath.Join(kit, "tools/demo/main.go"), "new")
+	instWrite(t, filepath.Join(kit, "tools/demo/README.md"), "readme")
+
+	tool := filepath.Join(claude, "tools/demo")
+	instWrite(t, filepath.Join(tool, "main.go"), "old")
+	instWrite(t, filepath.Join(tool, "extra.go"), "stale")
+	instWrite(t, filepath.Join(tool, "sub/deep/old.go"), "stale nested")
+	instWrite(t, filepath.Join(tool, ".env"), "SECRET=1")
+	instWrite(t, filepath.Join(tool, "bin/tool"), "compiled")
+	instWrite(t, filepath.Join(tool, "run.log"), "log")
+
+	backed, err := Install(kit, claude, LocalItem{Name: "demo", Kind: KindTool}, "s1")
+	if err != nil || !backed {
+		t.Fatalf("backedUp=%v err=%v", backed, err)
+	}
+	if got := instRead(t, filepath.Join(tool, "main.go")); got != "new" {
+		t.Errorf("main.go = %q, want new", got)
+	}
+	if got := instRead(t, filepath.Join(tool, "README.md")); got != "readme" {
+		t.Errorf("README.md = %q", got)
+	}
+	if instExists(filepath.Join(tool, "extra.go")) {
+		t.Error("stale allowlisted file extra.go must be removed")
+	}
+	if instExists(filepath.Join(tool, "sub")) {
+		t.Error("directory emptied by removal must be removed")
+	}
+	if !instExists(tool) {
+		t.Error("target folder itself must remain")
+	}
+	for rel, want := range map[string]string{
+		".env":     "SECRET=1",
+		"bin/tool": "compiled",
+		"run.log":  "log",
+	} {
+		if got := instRead(t, filepath.Join(tool, rel)); got != want {
+			t.Errorf("local-only %s = %q, want %q unchanged", rel, got, want)
+		}
+	}
+
+	backup := filepath.Join(claude, ".nx-kit-backup/s1/tools/demo")
+	if got := instRead(t, filepath.Join(backup, "extra.go")); got != "stale" {
+		t.Errorf("backup extra.go = %q", got)
+	}
+	if got := instRead(t, filepath.Join(backup, "sub/deep/old.go")); got != "stale nested" {
+		t.Errorf("backup nested file = %q", got)
+	}
+	if got := instRead(t, filepath.Join(backup, "main.go")); got != "old" {
+		t.Errorf("backup main.go = %q, want old bytes", got)
+	}
+}
+
 func TestInstallRefusesSymlinkedTarget(t *testing.T) {
 	kit, claude, outside := t.TempDir(), t.TempDir(), t.TempDir()
 	instWrite(t, filepath.Join(kit, "skills/demo/SKILL.md"), "kit")
