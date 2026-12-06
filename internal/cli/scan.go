@@ -22,7 +22,7 @@ func init() {
 
 // gitleaks runs the gitleaks binary; tests replace it.
 var gitleaks scan.Runner = func(stdin []byte, args ...string) ([]byte, error) {
-	cmd := exec.Command("gitleaks", args...)
+	cmd := exec.Command("gitleaks", args...) // #nosec G204 -- exec without a shell; program is the fixed string gitleaks, args are fixed
 	cmd.Stdin = bytes.NewReader(stdin)
 	return cmd.Output()
 }
@@ -92,7 +92,7 @@ func blocked(err error) error {
 // block) from the TOML file at path. A missing file yields nil, nil, nil.
 // Unknown keys are an error, so a typo cannot silently disable the deny-list.
 func loadDenylist(path string) (deny, allow []string, err error) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) // #nosec G304 -- path is the denylist under the user's home (~/.config/nx-station), not user input
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, nil
 	}

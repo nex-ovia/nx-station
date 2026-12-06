@@ -117,15 +117,15 @@ func readAndScan(home fs.FS, name string, pairs []stagePair, scan Scanner) ([]st
 	return out, nil
 }
 
-// resetFolder removes root and recreates it as an empty directory with mode 0755.
+// resetFolder removes root and recreates it as an empty directory with mode 0700.
 func resetFolder(root string) error {
 	if err := os.RemoveAll(root); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(root, 0o755); err != nil {
+	if err := os.MkdirAll(root, 0o700); err != nil {
 		return err
 	}
-	return os.Chmod(root, 0o755)
+	return os.Chmod(root, 0o700) // #nosec G302 -- root is a directory and must be owner-only (0700); G302 expects 0600 for any chmod
 }
 
 // writePayloads writes each payload below kitDir at its slash-form destination.
@@ -138,13 +138,13 @@ func writePayloads(kitDir string, out []stagePayload) error {
 	return nil
 }
 
-// writeStagedFile writes data to target, creating parent directories, with mode 0644.
+// writeStagedFile writes data to target, creating parent directories, with mode 0600.
 func writeStagedFile(target string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(target, data, 0o644); err != nil {
+	if err := os.WriteFile(target, data, 0o600); err != nil {
 		return err
 	}
-	return os.Chmod(target, 0o644)
+	return os.Chmod(target, 0o600)
 }

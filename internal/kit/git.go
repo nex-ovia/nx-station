@@ -12,7 +12,7 @@ type Git func(dir string, args ...string) (string, error)
 
 // OSGit is the real Git. GIT_TERMINAL_PROMPT=0 stops git waiting for a password; the kit uses the device's SSH key.
 func OSGit(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", args...) // #nosec G204 -- exec without a shell; program is the fixed string git, args are built by this package
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	out, err := cmd.CombinedOutput()

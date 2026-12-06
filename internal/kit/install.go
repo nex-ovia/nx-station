@@ -142,10 +142,10 @@ func checkBackupRoot(backupRoot, stamp string) error {
 // writeEntries creates target (for folders) and writes every wanted file beneath it.
 func writeEntries(target string, want []fileEntry, folder bool) error {
 	if folder {
-		if err := os.MkdirAll(target, 0o755); err != nil {
+		if err := os.MkdirAll(target, 0o700); err != nil {
 			return err
 		}
-		if err := os.Chmod(target, 0o755); err != nil {
+		if err := os.Chmod(target, 0o700); err != nil { // #nosec G302 -- target is a directory and must be owner-only (0700); G302 expects 0600 for any chmod
 			return err
 		}
 	}
@@ -163,13 +163,13 @@ func writeEntry(target string, e fileEntry, folder bool) error {
 	if folder {
 		p = filepath.Join(target, filepath.FromSlash(e.rel))
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(p, e.data, 0o644); err != nil {
+	if err := os.WriteFile(p, e.data, 0o600); err != nil {
 		return err
 	}
-	return os.Chmod(p, 0o644)
+	return os.Chmod(p, 0o600)
 }
 
 // pruneStale removes the allowlisted local files under dir that the kit no longer ships, then the directories
@@ -205,7 +205,7 @@ func pruneStale(dir string, want []fileEntry) error {
 // readSource loads the kit-side files for an item: the allowlisted tree for folders, the file otherwise.
 func readSource(src string, folder bool) ([]fileEntry, error) {
 	if !folder {
-		data, err := os.ReadFile(src)
+		data, err := os.ReadFile(src) // #nosec G304 -- path = kit checkout dir + Dest of a nameRE-validated item
 		if err != nil {
 			return nil, err
 		}
@@ -217,7 +217,7 @@ func readSource(src string, folder bool) ([]fileEntry, error) {
 	}
 	out := make([]fileEntry, 0, len(rels))
 	for _, rel := range rels {
-		data, err := os.ReadFile(filepath.Join(src, filepath.FromSlash(rel)))
+		data, err := os.ReadFile(filepath.Join(src, filepath.FromSlash(rel))) // #nosec G304 -- path = kit checkout dir + Dest of a nameRE-validated item
 		if err != nil {
 			return nil, err
 		}
@@ -237,7 +237,7 @@ func sameContent(target string, want []fileEntry, folder bool) bool {
 
 // sameSingleFile reports whether target is a file whose bytes match the one wanted entry.
 func sameSingleFile(target string, want []fileEntry) bool {
-	data, err := os.ReadFile(target)
+	data, err := os.ReadFile(target) // #nosec G304 -- path = ~/.claude dir + Home of a nameRE-validated item
 	return err == nil && len(want) == 1 && bytes.Equal(data, want[0].data)
 }
 
@@ -285,7 +285,7 @@ func copyOut(src, dst string) error {
 		out := filepath.Join(dst, rel)
 		switch {
 		case d.IsDir():
-			return os.MkdirAll(out, 0o755)
+			return os.MkdirAll(out, 0o700)
 		case d.Type().IsRegular():
 			return copyFile(p, out)
 		}
@@ -294,15 +294,15 @@ func copyOut(src, dst string) error {
 }
 
 func copyFile(src, dst string) error {
-	data, err := os.ReadFile(src)
+	data, err := os.ReadFile(src) // #nosec G304 -- src is an installed file under ~/.claude, path built from a nameRE-validated item
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(dst, data, 0o644); err != nil {
+	if err := os.WriteFile(dst, data, 0o600); err != nil { // #nosec G703 -- dst is under ~/.claude/.nx-kit-backup, built from a nameRE-validated item
 		return err
 	}
-	return os.Chmod(dst, 0o644)
+	return os.Chmod(dst, 0o600)
 }
