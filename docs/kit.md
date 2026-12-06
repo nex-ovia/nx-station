@@ -78,7 +78,7 @@ nx-station kit publish <item> --scope personal                 # scans, copies, 
 
 ```sh
 nx-station kit init --repo git@github.com:<owner>/nx-kit.git
-# add to ~/.config/nx-station/config.toml:  [kit] subscribe = ["personal"]
+nx-station kit subscribe personal
 nx-station kit sync
 ```
 
@@ -99,4 +99,4 @@ Set `targets = ["claude", "cursor"]` under `[kit]`, then run `nx-station hooks i
 nx-station hooks remove      # removes scan hooks from settings.json and, if present, ~/.cursor/hooks.json
 ```
 
-To stop receiving items, remove their entries from `subscribe` under `[kit]` in `config.toml`. There is no `kit unsubscribe` command. Items already installed are not removed by `kit sync`; delete them yourself if you want them gone.
+To stop receiving items: `nx-station kit unsubscribe <scope|item>`. Items already installed are not removed by `kit sync`; delete them yourself if you want them gone.

@@ -14,7 +14,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - `kit status`: a table of each item's kind, scope and state (local, published, subscribed, drifted, held, available).
 - `kit publish <item> --scope personal|work|local`: scans the item, copies it into the kit, commits and pushes. All or nothing.
 - `kit sync`: pulls the kit, installs subscribed items (the old copy is backed up to `~/.claude/.nx-kit-backup/<stamp>`), and re-publishes this device's own items through the scan.
-- Subscriptions are set in `[kit] subscribe` in `config.toml`, by scope word or item name.
+- `kit subscribe|unsubscribe <scope|item>...`: choose what this device receives, by scope word or item name. Unsubscribing leaves installed copies in place.
 - Device deny-list `~/.config/nx-station/denylist.toml`: `terms` (never leave the device) and `allow` (known-safe strings that do not block).
 
 ### Changed

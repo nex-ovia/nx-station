@@ -47,6 +47,7 @@ nx-station hooks remove                                   # take the scan hooks 
 nx-station kit init --repo git@github.com:owner/nx-kit.git  # clone your private kit repo
 nx-station kit status                                     # each item: local, published, subscribed, drifted, held, available
 nx-station kit publish <item> --scope personal            # scan, copy into the kit, commit and push
+nx-station kit subscribe personal                         # receive items published with scope personal
 nx-station kit sync                                       # pull, install subscribed items, re-publish your own
 ```
 
