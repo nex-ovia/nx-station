@@ -15,6 +15,7 @@ const (
 	ExitError    = 1 // any other failure
 	ExitPlatform = 2 // the host is not macOS
 	ExitDeps     = 3 // a dependency is missing or too old, or the config is from a newer nx-station
+	ExitBlocked  = 2 // scan found something or could not run; hooks block on 2 (same value as ExitPlatform, by design)
 )
 
 // CodeError attaches an exit code to an error. Code returns Code instead of a default.
