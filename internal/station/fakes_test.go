@@ -8,6 +8,7 @@ import (
 
 	"github.com/nex-ovia/nx-station/internal/config"
 	"github.com/nex-ovia/nx-station/internal/target"
+	"github.com/nex-ovia/nx-station/internal/trust"
 )
 
 const testHome = "/home/tester"
@@ -87,9 +88,12 @@ func (c *fakeClock) Sleep(d time.Duration) {
 	c.sleeps = append(c.sleeps, d)
 }
 
-// fakeTrust is an in-memory set of trusted folders.
+// fakeTrust is an in-memory set of trusted folders. When lost is set, Trust
+// reports a change but the folder stays untrusted, as if a running Claude
+// session had rewritten the config file.
 type fakeTrust struct {
 	trusted map[string]bool
+	lost    bool
 }
 
 func (f *fakeTrust) IsTrusted(dir string) (bool, error) {
@@ -97,7 +101,9 @@ func (f *fakeTrust) IsTrusted(dir string) (bool, error) {
 }
 
 func (f *fakeTrust) Trust(dir string) (bool, string, error) {
-	f.trusted[dir] = true
+	if !f.lost {
+		f.trusted[dir] = true
+	}
 	return true, "", nil
 }
 
@@ -108,11 +114,15 @@ type harness struct {
 	procs *fakeProcs
 	clock *fakeClock
 	trust *fakeTrust
+	dirs  map[string][]string
+	risks map[string][]trust.Risk
 }
 
 // newHarness builds a device "mini" with roots "nexovia" (trusted, max 2
-// repo servers) and "solo" (untrusted). Only /work/nexovia/genome is a git
-// repo. The screens are fed to the terminal in order.
+// repo servers) and "solo" (untrusted). /work/nexovia/genome and
+// /work/nexovia/alpha are git repos. /work/nexovia holds them beside a non-git
+// folder "scratch" and an invalid name "a b". The screens are fed to the
+// terminal in order.
 func newHarness(t *testing.T, screens ...string) *harness {
 	t.Helper()
 	cfg := config.Config{
@@ -122,7 +132,7 @@ func newHarness(t *testing.T, screens ...string) *harness {
 			{Name: "solo", Path: "/work/solo", Capacity: 1},
 		},
 	}
-	gits := map[string]bool{"/work/nexovia/genome": true}
+	gits := map[string]bool{"/work/nexovia/genome": true, "/work/nexovia/alpha": true}
 	h := &harness{
 		term:  &fakeTerm{screens: screens},
 		procs: &fakeProcs{pids: map[string][]int{}, counts: map[string]int{}},
@@ -131,6 +141,10 @@ func newHarness(t *testing.T, screens ...string) *harness {
 			"/work/nexovia":        true,
 			"/work/nexovia/genome": true,
 		}},
+		dirs: map[string][]string{
+			"/work/nexovia": {"genome", "scratch", "a b", "alpha"},
+		},
+		risks: map[string][]trust.Risk{},
 	}
 	isGit := target.IsGit(func(dir string) bool { return gits[dir] })
 	h.svc = New(cfg, testHome, Deps{
@@ -140,6 +154,12 @@ func newHarness(t *testing.T, screens ...string) *harness {
 		Trust: h.trust,
 		IsGit: isGit,
 		Log:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Dirs: func(dir string) ([]string, error) {
+			return h.dirs[dir], nil
+		},
+		Risks: func(dir string) []trust.Risk {
+			return h.risks[dir]
+		},
 	})
 	return h
 }

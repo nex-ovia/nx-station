@@ -13,6 +13,7 @@ import (
 	"github.com/nex-ovia/nx-station/internal/config"
 	"github.com/nex-ovia/nx-station/internal/host"
 	"github.com/nex-ovia/nx-station/internal/target"
+	"github.com/nex-ovia/nx-station/internal/trust"
 )
 
 // Timing and capture sizes, named so the rules read as policy.
@@ -23,6 +24,7 @@ const (
 	stopGrace     = 2 * time.Second        // wait after SIGINT before the window is killed
 	captureLines  = 40                     // scrollback lines read for each state check
 	paneTailLines = 8                      // pane lines quoted in error messages
+	trustRecheck  = 3 * time.Second        // wait for a running Claude session to finish rewriting ~/.claude.json
 )
 
 // Errors returned by Add. Callers match them with errors.Is.
@@ -33,6 +35,8 @@ var (
 	ErrExited     = errors.New("server exited")
 	ErrUnstable   = errors.New("server connected, then stopped")
 	ErrTimeout    = errors.New("server did not connect in time")
+
+	ErrTrustOverwritten = errors.New("trust was overwritten by a running Claude session; run trust again")
 )
 
 // TrustStore is the part of internal/trust the service needs. trust.Store satisfies it.
@@ -49,6 +53,10 @@ type Deps struct {
 	Trust TrustStore
 	IsGit target.IsGit
 	Log   *slog.Logger
+	// Dirs returns the names of dir's direct subdirectories. Production: os.ReadDir, dirs only.
+	Dirs func(dir string) ([]string, error)
+	// Risks lists what a folder's project settings pre-approve. Production: trust.Risks.
+	Risks func(dir string) []trust.Risk
 }
 
 // Service applies nx-station's rules to one device's config.
