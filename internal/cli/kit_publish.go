@@ -39,41 +39,102 @@ func kitPublishCommand(get func(cmd string, logging bool) (*App, error)) *cobra.
 	return cmd
 }
 
+// publishItem is a local item being published: the kit checkout it goes into, the kit index
+// loaded from ixPath, and the Claude home it was found under.
+type publishItem struct {
+	claude string
+	dir    string
+	ixPath string
+	ix     kit.Index
+	item   kit.LocalItem
+}
+
 // kitPublish copies the local item name into the kit checkout after a clean scan, records
 // it in kit.toml and pushes. A finding exits ExitBlocked and writes nothing.
 func kitPublish(app *App, name string, scope kit.Scope, kind kit.Kind) error {
-	switch scope {
-	case kit.ScopePersonal, kit.ScopeWork, kit.ScopeLocal:
-	default:
-		return fmt.Errorf("--scope must be personal, work or local, not %q", scope)
-	}
-	if app.Cfg.Kit.Repo == "" {
-		return errNoKit
-	}
-	dir := kitDir(app)
-	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-		return errNoKit
-	} else if err != nil {
+	p, err := openPublish(app, name, scope, kind)
+	if err != nil {
 		return err
 	}
+	if err := stageItem(app, p); err != nil {
+		return err
+	}
+	upsertIndexItem(&p.ix, kit.Item{Name: p.item.Name, Kind: p.item.Kind, Scope: scope, Origin: app.Cfg.Device})
+	if err := kit.SaveIndex(p.ixPath, p.ix); err != nil {
+		return err
+	}
+	committed, err := commitPublish(app, p)
+	if err != nil {
+		return err
+	}
+	if err := recordPublished(app, p.item.Name); err != nil {
+		return err
+	}
+	reportPublish(app, p.item, scope, committed)
+	return nil
+}
 
+// openPublish checks the request, finds the kit checkout and the local item, pulls the
+// checkout and loads its index. It writes nothing.
+func openPublish(app *App, name string, scope kit.Scope, kind kit.Kind) (publishItem, error) {
+	if err := checkScope(scope); err != nil {
+		return publishItem{}, err
+	}
+	dir, err := kitCheckout(app)
+	if err != nil {
+		return publishItem{}, err
+	}
 	claude := filepath.Join(app.Home, ".claude")
 	item, err := findLocalItem(os.DirFS(claude), name, kind)
 	if err != nil {
-		return err
+		return publishItem{}, err
 	}
-
-	// Pull first so the index and kit files are current. An empty remote has no dev yet.
-	if out, err := kitGit(dir, "pull", "-q", "--ff-only", "origin", "dev"); err != nil && !strings.Contains(out, "couldn't find remote ref") {
-		return fmt.Errorf("kit: git pull: %w", err)
+	if err := pullKit(dir); err != nil {
+		return publishItem{}, err
 	}
-
 	ixPath := filepath.Join(dir, "kit.toml")
 	ix, err := kit.LoadIndex(ixPath)
 	if err != nil {
-		return err
+		return publishItem{}, err
 	}
+	return publishItem{claude: claude, dir: dir, ixPath: ixPath, ix: ix, item: item}, nil
+}
 
+// checkScope rejects a scope that is not personal, work or local.
+func checkScope(scope kit.Scope) error {
+	switch scope {
+	case kit.ScopePersonal, kit.ScopeWork, kit.ScopeLocal:
+		return nil
+	}
+	return fmt.Errorf("--scope must be personal, work or local, not %q", scope)
+}
+
+// kitCheckout returns the kit checkout directory, or errNoKit when there is none yet.
+func kitCheckout(app *App) (string, error) {
+	if app.Cfg.Kit.Repo == "" {
+		return "", errNoKit
+	}
+	dir := kitDir(app)
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return "", errNoKit
+	} else if err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+// pullKit fast-forwards the checkout from origin dev so the index and kit files are current.
+// An empty remote has no dev yet, which is not an error.
+func pullKit(dir string) error {
+	if out, err := kitGit(dir, "pull", "-q", "--ff-only", "origin", "dev"); err != nil && !strings.Contains(out, "couldn't find remote ref") {
+		return fmt.Errorf("kit: git pull: %w", err)
+	}
+	return nil
+}
+
+// stageItem scans the item against the denylist and copies it into the checkout. A scan
+// that cannot run, or a finding, blocks the publish.
+func stageItem(app *App, p publishItem) error {
 	deny, allow, err := loadDenylist(filepath.Join(app.Home, ".config", "nx-station", "denylist.toml"))
 	if err != nil {
 		return blocked(err)
@@ -92,7 +153,7 @@ func kitPublish(app *App, name string, scope kit.Scope, kind kit.Kind) error {
 		}
 		return out, nil
 	}
-	if err := kit.Stage(os.DirFS(claude), item, dir, scanner); err != nil {
+	if err := kit.Stage(os.DirFS(p.claude), p.item, p.dir, scanner); err != nil {
 		if scanErr != nil {
 			return blocked(scanErr)
 		}
@@ -102,33 +163,31 @@ func kitPublish(app *App, name string, scope kit.Scope, kind kit.Kind) error {
 		}
 		return fmt.Errorf("kit: stage: %w", err)
 	}
+	return nil
+}
 
-	device := app.Cfg.Device
-	upsertIndexItem(&ix, kit.Item{Name: item.Name, Kind: item.Kind, Scope: scope, Origin: device})
-	if err := kit.SaveIndex(ixPath, ix); err != nil {
-		return err
-	}
+// commitPublish commits the staged item and kit.toml. It reports whether a commit was made.
+func commitPublish(app *App, p publishItem) (bool, error) {
+	msg := fmt.Sprintf("kit: publish %s %s from %s", p.item.Kind, p.item.Name, app.Cfg.Device)
+	return kit.Commit(kitGit, p.dir, msg, []string{kit.Dest(p.item), "kit.toml"})
+}
 
-	msg := fmt.Sprintf("kit: publish %s %s from %s", item.Kind, item.Name, device)
-	committed, err := kit.Commit(kitGit, dir, msg, []string{kit.Dest(item), "kit.toml"})
-	if err != nil {
-		return err
-	}
-
+// recordPublished adds name to the publish list in the config, once.
+func recordPublished(app *App, name string) error {
 	c := app.Cfg
-	if !slices.Contains(c.Kit.Publish, item.Name) {
-		c.Kit.Publish = append(c.Kit.Publish, item.Name)
+	if !slices.Contains(c.Kit.Publish, name) {
+		c.Kit.Publish = append(c.Kit.Publish, name)
 	}
-	if err := app.Save(c); err != nil {
-		return err
-	}
+	return app.Save(c)
+}
 
+// reportPublish tells the user the item was published, or that it was already up to date.
+func reportPublish(app *App, item kit.LocalItem, scope kit.Scope, committed bool) {
 	if !committed {
 		_, _ = fmt.Fprintf(app.Stdout, "kit: %s %s unchanged\n", item.Kind, item.Name)
-		return nil
+		return
 	}
 	_, _ = fmt.Fprintf(app.Stdout, "kit: published %s %s (%s)\n", item.Kind, item.Name, scope)
-	return nil
 }
 
 // findLocalItem returns the one local item called name, narrowed to kind when kind is set.
