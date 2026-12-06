@@ -47,7 +47,11 @@ func runDoctor(app *App) error {
 	if !preflight.AllOK(fs) {
 		return doctorReport(fs)
 	}
-	app.Done(fmt.Sprintf("doctor: ok (claude %s, tmux %s)", foundOf(fs, "claude"), foundOf(fs, "tmux")))
+	msg := fmt.Sprintf("doctor: ok (claude %s, tmux %s)", foundOf(fs, "claude"), foundOf(fs, "tmux"))
+	if adv := advisoryList(fs); adv != "" {
+		msg += " (warning: " + adv + ")"
+	}
+	app.Done(msg)
 	return nil
 }
 
@@ -58,10 +62,22 @@ func checkHost(app *App) []preflight.Finding {
 		if f.Status == preflight.OK {
 			app.Log.Info("check", "name", f.Name, "found", f.Found)
 		} else {
-			app.Log.Warn("check", "name", f.Name, "fix", f.Fix)
+			app.Log.Warn("check", "name", f.Name, "detail", preflight.Describe(f))
 		}
 	}
 	return fs
+}
+
+// advisoryList joins the Describe line of every Advisory finding in fs with "; ".
+// It returns "" when there is none.
+func advisoryList(fs []preflight.Finding) string {
+	var parts []string
+	for _, f := range fs {
+		if f.Status == preflight.Advisory {
+			parts = append(parts, preflight.Describe(f))
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 // lookPathOf returns the App's LookPath, or exec.LookPath when none is set.
@@ -111,20 +127,20 @@ func brewPkgs(fs []preflight.Finding) []string {
 	return pkgs
 }
 
-// doctorReport returns the failure as a CodeError: "doctor: <name>: <fix>; ..." for
-// every failing finding. The exit code is ExitPlatform when the macos check failed,
-// else ExitDeps.
+// doctorReport returns the failure as a CodeError: "doctor: " followed by the
+// preflight.Describe line of every Blocking finding, joined by "; ". The exit code is
+// ExitPlatform when the macos check failed, else ExitDeps.
 func doctorReport(fs []preflight.Finding) error {
 	code := ExitDeps
 	var parts []string
 	for _, f := range fs {
-		if f.Status == preflight.OK {
+		if !f.Blocking() {
 			continue
 		}
 		if f.Name == "macos" {
 			code = ExitPlatform
 		}
-		parts = append(parts, f.Name+": "+f.Fix)
+		parts = append(parts, preflight.Describe(f))
 	}
 	return CodeError{Code: code, Err: errors.New("doctor: " + strings.Join(parts, "; "))}
 }

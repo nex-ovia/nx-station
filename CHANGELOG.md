@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-06
+
+### Changed
+
+- A Claude Code older than 2.1.337 is now a warning, not a failure. The hard requirement is that `claude remote-control` accepts `--name --spawn --capacity`, which `doctor` already checks.
+
+### Fixed
+
+- `doctor` and preflight errors show the version found and the version needed (e.g. `claude: found 2.1.332, need >= 2.1.337: claude update`).
+
 ## [0.1.1] - 2026-12-06
 
 ### Fixed

@@ -85,12 +85,12 @@ func TestCheckStatuses(t *testing.T) {
 			want:   map[string]Status{"macos": OK, "claude": Missing, "tmux": OK, "launchd": OK},
 		},
 		{
-			name: "claude outdated still runs rc and login",
+			name: "claude outdated is advisory and still runs rc and login",
 			goos: "darwin",
 			mutate: func(r *fakeRunner) {
 				r.outs["claude --version"] = fakeOut{out: "2.1.100 (Claude Code)"}
 			},
-			want: map[string]Status{"macos": OK, "claude": Outdated, "claude-rc": OK, "claude-login": OK, "tmux": OK, "launchd": OK},
+			want: map[string]Status{"macos": OK, "claude": Advisory, "claude-rc": OK, "claude-login": OK, "tmux": OK, "launchd": OK},
 		},
 		{
 			name: "rc help missing --spawn",
@@ -243,6 +243,43 @@ func TestDecide(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := Decide(tt.fs, tt.tty, tt.brew); got != tt.want {
 				t.Errorf("Decide = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestOldClaudeIsAdvisory(t *testing.T) {
+	r := goodRunner()
+	r.outs["claude --version"] = fakeOut{out: "2.1.100 (Claude Code)"}
+	fs := Check(r, "darwin", 501)
+	f, _ := findByName(fs, "claude")
+	if f.Status != Advisory || f.Found != "2.1.100" || f.Fix != "claude update" {
+		t.Fatalf("claude = %+v, want Advisory with Found 2.1.100 and Fix claude update", f)
+	}
+	if !AllOK(fs) {
+		t.Error("AllOK = false, want true: an old claude must not block")
+	}
+	if got := Decide(fs, true, true); got != None {
+		t.Errorf("Decide = %v, want None", got)
+	}
+}
+
+func TestDescribe(t *testing.T) {
+	tests := []struct {
+		name string
+		f    Finding
+		want string
+	}{
+		{"found, want and fix", Finding{Name: "claude", Status: Advisory, Found: "2.1.100", Want: ">= 2.1.337", Fix: "claude update"}, "claude: found 2.1.100, need >= 2.1.337: claude update"},
+		{"found and fix, no want", Finding{Name: "tmux", Status: Outdated, Found: "3.4", Fix: "brew upgrade tmux"}, "tmux: found 3.4: brew upgrade tmux"},
+		{"no found", Finding{Name: "claude", Status: Missing, Want: ">= 2.1.337", Fix: "install Claude Code"}, "claude: install Claude Code"},
+		{"no found and no want", Finding{Name: "launchd", Status: Failed, Fix: "run from a logged-in session"}, "launchd: run from a logged-in session"},
+		{"ok", Finding{Name: "macos", Status: OK, Found: "darwin"}, "macos: ok darwin"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Describe(tt.f); got != tt.want {
+				t.Errorf("Describe = %q, want %q", got, tt.want)
 			}
 		})
 	}

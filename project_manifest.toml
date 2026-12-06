@@ -1,9 +1,9 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "post-0.1.0 fixes"
-current_focus = "release 0.1.1 (launchd PATH fix, formula audit fix) via dev -> main PR with auto-merge"
-last_commit   = "bd6f54f setup: launchd PATH starts with the user's claude folder (2026-12-06)"
+phase         = "0.1.2 preflight fix"
+current_focus = "c17 merged; releasing 0.1.2"
+last_commit   = "ca67b19 cli: advisories warn without failing; errors show found/need (2026-12-06)"
 
 [problem]
 statement = "Starting Claude Code sessions on my own machines from phone/web needs the Desktop app or a manually started `claude rc`; servers die on network loss, nested repos collide, nothing tracks what runs where."
@@ -326,3 +326,95 @@ unsupported = [
   "Team/Enterprise plans where admin disabled Remote Control                     | untested",
   "Agents other than Claude Code                                                 | by design",
 ]
+
+# ---------------------------------------------------------------------------
+# PLANNED: kit — selective, gated sync of agent config across devices (awaiting build "yes")
+# ---------------------------------------------------------------------------
+[planned.kit]
+status   = "plan-final, awaiting build approval"
+problem  = "Rules, skills, tools and commands are built on two devices (personal mini; work laptop running personal Claude Code) and stay local. The old agents-store sync mirrors all of ~/.claude to GitHub: stalled 3 months, 455 uncommitted changes, 14 real secrets in history."
+goal     = "Each device chooses what it shares and what it receives. Nothing leaves a device unless named and scanned clean. One package manager (Homebrew, one public tap) installs nx-station; private content is data nx-station syncs, never a package."
+decisions = [
+  "name stays nx-station (Claude is Anthropic's trademark; nx- prefix is the org convention)",
+  "one public tap (nex-ovia/homebrew-tap) ships only nx-station; private content is NOT a brew package; nothing public references it",
+  "private content lives in a private git repo (default nex-ovia/nx-kit; set per device by `kit init --repo <url>`), reached over the device's own SSH key; nx-station stores no token",
+  "agent rules/guardrails are TOML; the project/global .md is only a router (user convention). nx-station ships a public generic router template; the user's actual router + TOML rules are private",
+  "kit.toml in the private repo indexes every item: name, kind (rule|router|skill|tool|command|settings), scope (personal|work|local), origin device",
+  "per-device [kit] in ~/.config/nx-station/config.toml: publish = [] (empty by default, items named one by one), subscribe = [scopes or items]. No sync-everything switch exists",
+  "defaults: mini publishes chosen items, subscribes personal; work laptop publishes NOTHING by default, subscribes personal",
+  "every publish runs `nx-station scan` (gitleaks: secrets + PII + local company deny-list); any finding blocks; blocked items are held and shown in list/log",
+  "settings.json shares only named keys (e.g. permissions, hooks, enabledPlugins, extraKnownMarketplaces); model/theme/paths stay per device; absolute home paths rewritten to $HOME on publish, expanded on pull",
+  "memory is never synced as files (path-keyed slugs; highest leak risk). Durable cross-device knowledge is promoted into TOML rules; `kit status` flags candidate memory entries, never copies them",
+  "sessions/transcripts never sync; reach them where they run via Remote Control (work laptop RC subject to employer policy)",
+  "never leaves a device: ~/.claude.json, credentials, memory/, projects/*.jsonl, history, file-history, company deny-list, .tmp/",
+  "secrets a tool needs live in the OS keychain, never in the repo",
+  "Claude Code loads synced skills/commands/hooks as a local-directory plugin marketplace pointing at the kit checkout (no network marketplace)",
+]
+
+[planned.kit.commands]
+"scan"         = "nx-station scan [path|-]: gitleaks with generated config (secrets + PII + local deny-list); exit 2 on finding"
+"kit init"     = "kit init --repo <git url>: clone or create the private repo, scaffold kit.toml, register the local plugin folder with Claude Code"
+"kit status"   = "every local item: local | published | subscribed | drifted | held (scan finding); plus memory entries worth promoting"
+"kit publish"  = "kit publish <item> --scope personal|work: add to this device's publish list, scan, commit, push"
+"kit subscribe"= "kit subscribe <scope|item> / kit unsubscribe"
+"kit sync"     = "pull subscribed items (backup before overwrite), render settings keys + $HOME paths, push changed published items through scan; run by the launchd job"
+
+[planned.kit.security]
+scanner     = "gitleaks v8.30.1 config = defaults + PII rules (email, phone, card w/ Luhn, gov id formats, IPs) + deny-list terms from ~/.config/nx-station/denylist.toml (device-local)"
+hooks       = ["UserPromptSubmit: scan the prompt, exit 2 blocks it (the pre-submit check)", "PreToolUse Write|Edit and Bash git push: scan outgoing content"]
+transport   = "git over SSH with the device's existing key; Claude Code and nx-station hold no token"
+repo        = "private; install/sync ref = branch dev (only dev is pushed, per global push policy)"
+dependency  = "gitleaks becomes a runtime dependency: formula depends_on \"gitleaks\"; doctor checks it"
+
+[planned.kit.public_private]
+public      = ["nx-station code", "scanner + generic PII rules", "generic router .md template"]
+private     = ["your router .md", "your TOML rules/guardrails", "personal skills, tools, commands", "named settings keys"]
+device_only = ["system-bound tools (jira-*, test-ars, gitea-repo) by default", "anything from the work laptop until published item by item", "company deny-list", "memory", "sessions", ".claude.json", "credentials"]
+
+[planned.kit.onboarding]
+work_laptop = ["brew install nex-ovia/tap/nx-station", "nx-station setup", "nx-station kit init --repo <url>", "fill ~/.config/nx-station/denylist.toml", "nx-station kit status", "kit publish <item> one by one (optional)", "kit subscribe personal"]
+
+[planned.kit.cleanup]
+rotate      = "rotate the test-ars API keys/JWTs (in agents-store history) — user action"
+retire      = "stop agents-store sync; make ~/.claude a real directory (copy, verify checksums, swap symlink); archive or delete srivastava-ami/agents-store (user decides)"
+
+# chunks: each one small function, haiku worker, validate = go vet + go test -race; sequential in one worktree where dependent
+[[planned.kit.chunk]]
+id = "s1"
+do = "internal/scan: Config(denylist) -> gitleaks TOML (extend defaults + PII rules + deny-list terms); pure + golden test"
+[[planned.kit.chunk]]
+id = "s2"
+do = "internal/scan: Scan(input, cfg, Runner) -> []Finding via gitleaks stdin; cli `nx-station scan`, exit 2 on finding"
+[[planned.kit.chunk]]
+id = "s3"
+do = "hooks/hooks.json in the kit plugin layout: UserPromptSubmit + PreToolUse(Write|Edit, Bash git push) -> nx-station scan; formula depends_on gitleaks; doctor check"
+[[planned.kit.chunk]]
+id = "k1"
+do = "internal/kit: kit.toml schema (Item name/kind/scope/origin) Load/Save, unknown keys rejected; table tests"
+[[planned.kit.chunk]]
+id = "k2"
+do = "internal/config: [kit] repo/publish/subscribe in device config, defaults empty; migration-safe (schema_version)"
+[[planned.kit.chunk]]
+id = "k3"
+do = "internal/kit: Classify(home) -> local items (rule/router/skill/tool/command), third-party excluded by plugin origin"
+[[planned.kit.chunk]]
+id = "k4"
+do = "internal/kit: Allowlist(item) -> paths (pure; .tmp/, bin/, *.lock, state json excluded)"
+[[planned.kit.chunk]]
+id = "k5"
+do = "internal/kit: Publish(item, scope) = copy allowlisted -> scan -> kit.toml entry -> git commit/push (Git port)"
+[[planned.kit.chunk]]
+id = "k6"
+do = "internal/kit: settings keys merge + $HOME rewrite (pure + table tests)"
+[[planned.kit.chunk]]
+id = "k7"
+do = "internal/kit: Pull(subscribe) with backup, then render settings + router + rules into place"
+[[planned.kit.chunk]]
+id = "k8"
+do = "internal/kit: Status(home, kitDir) -> local/published/subscribed/drifted/held + memory promotion candidates"
+[[planned.kit.chunk]]
+id = "k9"
+do = "internal/cli: scan + kit init|status|publish|subscribe|sync wiring, golden-output tests; ensure job calls kit sync"
+[[planned.kit.chunk]]
+id = "k10"
+do = "public router template + README + docs/architecture.md + CHANGELOG"

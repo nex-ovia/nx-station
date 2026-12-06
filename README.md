@@ -42,7 +42,7 @@ nx-station log show                                                   # last 20 
 | Dependency | Version | Notes |
 |---|---|---|
 | macOS | arm64 or Intel, tested 27.2 | Linux and Windows are not supported |
-| Claude Code | >= 2.1.337 | claude.ai login; `remote-control` must accept `--name --spawn --capacity` |
+| Claude Code | `remote-control` accepts `--name --spawn --capacity` (2.1.337+ recommended) | claude.ai login |
 | tmux | >= 3.6 | installed by the Homebrew formula |
 | github.com/BurntSushi/toml | v1.4.0 | Go build dependency only |
 | github.com/spf13/cobra | v1.8.1 | Go build dependency only |

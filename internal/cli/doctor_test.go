@@ -144,6 +144,30 @@ func TestDoctorMissingClaudeDoesNotPrompt(t *testing.T) {
 	}
 }
 
+func TestDoctorOutdatedClaudeIsAdvisory(t *testing.T) {
+	h := healthyHost()
+	h.outs["claude --version"] = "2.1.0 (Claude Code)"
+	env, out, errOut := doctorEnv(t, h, "darwin", false, "")
+	if code := Execute(env, []string{"doctor"}); code != ExitOK {
+		t.Fatalf("exit = %d, want %d; stderr = %q", code, ExitOK, errOut.String())
+	}
+	if !strings.Contains(out.String(), "found") || !strings.Contains(out.String(), "claude update") {
+		t.Fatalf("stdout = %q, want advisory with found and claude update", out.String())
+	}
+}
+
+func TestDoctorBlockingFailureShowsFoundAndNeed(t *testing.T) {
+	h := healthyHost()
+	h.outs["tmux -V"] = "tmux 3.5.0"
+	env, _, errOut := doctorEnv(t, h, "darwin", false, "")
+	if code := Execute(env, []string{"doctor"}); code != ExitDeps {
+		t.Fatalf("exit = %d, want %d; stderr = %q", code, ExitDeps, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "found 3.5.0") || !strings.Contains(errOut.String(), "need >= 3.6.0") {
+		t.Fatalf("stderr = %q, want found and need", errOut.String())
+	}
+}
+
 func TestDoctorNonMacOSExits2(t *testing.T) {
 	h := healthyHost()
 	env, _, errOut := doctorEnv(t, h, "linux", false, "")
