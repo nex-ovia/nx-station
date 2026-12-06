@@ -1,9 +1,9 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "0.1.4 ux fixes"
-current_focus = "c19a-d merged; releasing 0.1.4"
-last_commit   = "6362b74 log show: cap EVENT column width (2026-12-06)"
+phase         = "0.2.0 gosec fixed"
+current_focus = "push dev; PR #6 re-runs checks"
+last_commit   = "0edc091 kit: owner-only file modes; justified nosec for paths and exec (2026-12-06)"
 
 [problem]
 statement = "Starting Claude Code sessions on my own machines from phone/web needs the Desktop app or a manually started `claude rc`; servers die on network loss, nested repos collide, nothing tracks what runs where."
@@ -331,7 +331,8 @@ unsupported = [
 # PLANNED: kit — selective, gated sync of agent config across devices (awaiting build "yes")
 # ---------------------------------------------------------------------------
 [planned.kit]
-status   = "plan-final, awaiting build approval"
+status   = "0.2.0 in release PR #6; lint fixed (golangci-lint now in chunk gates). Left: git push scan, settings-key sharing CLI, kit sync in launchd job"
+deferred = ["Anthropic 9-prompt pack (per X post) - adopt after kit ships"]
 problem  = "Rules, skills, tools and commands are built on two devices (personal mini; work laptop running personal Claude Code) and stay local. The old agents-store sync mirrors all of ~/.claude to GitHub: stalled 3 months, 455 uncommitted changes, 14 real secrets in history."
 goal     = "Each device chooses what it shares and what it receives. Nothing leaves a device unless named and scanned clean. One package manager (Homebrew, one public tap) installs nx-station; private content is data nx-station syncs, never a package."
 decisions = [
@@ -418,3 +419,6 @@ do = "internal/cli: scan + kit init|status|publish|subscribe|sync wiring, golden
 [[planned.kit.chunk]]
 id = "k10"
 do = "public router template + README + docs/architecture.md + CHANGELOG"
+[[planned.kit.chunk]]
+id = "k11"
+do = "cursor target: Cursor already loads ~/.claude/skills and ~/.claude/settings.json hooks (docs.grok.com third-party-hooks, skills). Add native ~/.cursor/hooks.json beforeSubmitPrompt + preToolUse(Shell|Write) -> nx-station scan with failClosed:true; AGENTS.md -> router link per project; commands published as skills (disable-model-invocation: true). Device opt-in: [kit] targets = [\"claude\",\"cursor\"]"

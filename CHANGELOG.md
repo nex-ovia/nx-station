@@ -4,6 +4,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+### Added
+
+- `scan [file]`: blocks secrets (gitleaks), PII (email, phone, SSN, card numbers checked with Luhn, IPv4) and device deny-list terms. Exits 2 on a finding or when it cannot run.
+- `hooks install|remove`: adds the scan hooks (UserPromptSubmit, PreToolUse Write|Edit) to `~/.claude/settings.json`, with a backup before every write. With `[kit] targets` including `cursor`, also writes fail-closed hooks to `~/.cursor/hooks.json`.
+- `kit init --repo <ssh url>`: clones your private kit repo to `~/.local/share/nx-station/kit` on branch `dev`.
+- `kit status`: a table of each item's kind, scope and state (local, published, subscribed, drifted, held, available).
+- `kit publish <item> --scope personal|work|local`: scans the item, copies it into the kit, commits and pushes. All or nothing.
+- `kit sync`: pulls the kit, installs subscribed items (the old copy is backed up to `~/.claude/.nx-kit-backup/<stamp>`), and re-publishes this device's own items through the scan.
+- `kit subscribe|unsubscribe <scope|item>...`: choose what this device receives, by scope word or item name. Unsubscribing leaves installed copies in place.
+- Device deny-list `~/.config/nx-station/denylist.toml`: `terms` (never leave the device) and `allow` (known-safe strings that do not block).
+
+### Changed
+
+- `gitleaks` is a Homebrew dependency. `doctor` shows it as a warning, not a blocker, when it is missing.
+- The `[kit]` table in `config.toml` is optional. Existing configs load unchanged.
+
 ## [0.1.4] - 2026-12-06
 
 ### Added

@@ -62,6 +62,109 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+func TestKitValidate(t *testing.T) {
+	mut := func(f func(*Kit)) Config { c := good(); f(&c.Kit); return c }
+	cases := []struct {
+		name    string
+		c       Config
+		wantErr string
+	}{
+		{"empty kit ok", good(), ""},
+		{"full kit ok", mut(func(k *Kit) {
+			k.Repo = "git@github.com:me/kit.git"
+			k.Publish = []string{"a", "b"}
+			k.Subscribe = []string{"personal", "work", "c"}
+			k.Targets = []string{"claude", "cursor"}
+		}), ""},
+		{"unknown target", mut(func(k *Kit) { k.Targets = []string{"vim"} }), `kit.targets: unknown "vim"`},
+		{"duplicate target", mut(func(k *Kit) { k.Targets = []string{"claude", "claude"} }), `kit.targets: duplicate "claude"`},
+		{"duplicate publish entry", mut(func(k *Kit) { k.Publish = []string{"a", "a"} }), `kit.publish: duplicate "a"`},
+		{"duplicate subscribe entry", mut(func(k *Kit) { k.Subscribe = []string{"work", "work"} }), `kit.subscribe: duplicate "work"`},
+		{"bad publish name", mut(func(k *Kit) { k.Publish = []string{"a b"} }), `kit.publish: invalid name: "a b"`},
+		{"bad subscribe name", mut(func(k *Kit) { k.Subscribe = []string{"x;y"} }), `kit.subscribe: invalid name: "x;y"`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := c.c.Validate("/home/u")
+			switch {
+			case c.wantErr == "" && err != nil:
+				t.Fatalf("unexpected err=%v", err)
+			case c.wantErr != "" && (err == nil || err.Error() != c.wantErr):
+				t.Fatalf("err=%v want %q", err, c.wantErr)
+			}
+		})
+	}
+}
+
+func TestKitTargets(t *testing.T) {
+	cases := []struct {
+		name string
+		in   []string
+		want []string
+	}{
+		{"unset defaults to claude", nil, []string{"claude"}},
+		{"explicit kept", []string{"cursor"}, []string{"cursor"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := Config{Kit: Kit{Targets: c.in}}
+			if got := cfg.KitTargets(); !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("got %v want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestKitLoadSave(t *testing.T) {
+	dir := t.TempDir()
+
+	// Old config without [kit] loads with zero Kit.
+	p := filepath.Join(dir, "old.toml")
+	if err := os.WriteFile(p, []byte("schema_version = 1\ndevice = \"d\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(p, "x")
+	if err != nil {
+		t.Fatalf("load old: %v", err)
+	}
+	if !reflect.DeepEqual(c.Kit, Kit{}) || !reflect.DeepEqual(c.KitTargets(), []string{"claude"}) {
+		t.Fatalf("old: kit=%+v targets=%v", c.Kit, c.KitTargets())
+	}
+
+	// Full [kit] table round-trips.
+	full := Kit{
+		Repo:      "git@github.com:me/kit.git",
+		Publish:   []string{"a", "b"},
+		Subscribe: []string{"personal", "work"},
+		Targets:   []string{"claude", "cursor"},
+	}
+	in := Config{Device: "mini", Kit: full}
+	p = filepath.Join(dir, "full.toml")
+	if err := Save(p, in); err != nil {
+		t.Fatal(err)
+	}
+	out, err := Load(p, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(out.Kit, full) {
+		t.Fatalf("kit round-trip: got %+v want %+v", out.Kit, full)
+	}
+
+	// Zero Kit writes no [kit] table.
+	p = filepath.Join(dir, "zero.toml")
+	if err := Save(p, Config{Device: "mini"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "kit") {
+		t.Fatalf("zero kit wrote a kit table:\n%s", raw)
+	}
+}
+
 func TestExpand(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"~", "/h"}, {"~/x", "/h/x"}, {"/abs", "/abs"}, {"rel", "rel"},

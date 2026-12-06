@@ -51,12 +51,13 @@ func (h *fakeHost) calledBrew() bool {
 // healthyHost returns a host on which every preflight check passes.
 func healthyHost() *fakeHost {
 	return &fakeHost{
-		bins: map[string]bool{"claude": true, "tmux": true, "brew": true},
+		bins: map[string]bool{"claude": true, "tmux": true, "brew": true, "gitleaks": true},
 		outs: map[string]string{
 			"claude --version":             "2.1.337 (Claude Code)",
 			"claude remote-control --help": "Usage: claude remote-control [--name] [--spawn] [--capacity]",
 			"claude auth status --json":    `{"loggedIn":true,"authMethod":"claude.ai"}`,
 			"tmux -V":                      "tmux 3.6b",
+			"gitleaks version":             "v8.30.1",
 			"launchctl print gui/501":      "gui/501 = {}",
 		},
 	}
