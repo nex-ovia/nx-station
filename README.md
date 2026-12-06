@@ -2,6 +2,20 @@
 
 Keeps Claude Code Remote Control servers running per named folder ("root") on a Mac, so phone and claude.ai can start sessions there.
 
+## Why, on top of `claude rc`
+
+`claude remote-control` (`claude rc`) does the remote part: it makes one folder startable from phone and claude.ai. nx-station runs it for you and keeps it up. It complements `claude rc`, it does not replace it.
+
+| With `claude rc` alone | With nx-station |
+|---|---|
+| One server per terminal you leave open; it ends with the terminal, and exits after a long network outage | Servers live in a hidden tmux session; launchd restarts always-on roots within 5 minutes, after login or an outage |
+| Start it by hand in each folder | Named roots per device (`mini-nexovia`), mapped to your claude.ai Projects |
+| A folder of separate git repos is one server | On-demand server per repo (`mini-nexovia/genome`), one worktree per session, capped by `max_servers` |
+| First start waits for a keypress on the trust prompt | `nx-station trust` sets the documented trust flag, after listing what the folder's settings pre-approve |
+| No view of what runs where | `list`, `doctor`, and a log you can read from any Claude session (`/nx-station`) |
+
+**For** people who drive Claude Code from phone or claude.ai and want it to run on their own Mac (often an always-on one) with their own tools and files, without the Desktop app; and for anyone whose projects are folders of many repos.
+
 ## Install
 
 ```sh

@@ -254,7 +254,7 @@ dependencies = [
   "runtime: claude (Claude Code CLI), tmux, launchd (macOS) - jq removed",
 ]
 
-readme = "<= 40 lines: one-line purpose, install, 6 commands, requirements/dependencies table, link to docs/architecture.md (one diagram)."
+readme = "<= 55 lines: purpose, why-on-top-of-claude-rc table + audience, install, commands, requirements table, not supported, links."
 
 execution = "See [[tasks]]: one task per dispatcher job, worker haiku, sequential, each merged into dev after review."
 
