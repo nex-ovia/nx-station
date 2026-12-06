@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "redesign: T1-T7a done, T7b next"
-current_focus = "T7b station List/Ensure/Trust via haiku. T7a merged after opus review (servers started outside nx-station are left alone)."
+phase         = "redesign: T1-T7 done, T8 next"
+current_focus = "T8 skill + T7c root/device/projects config ops via haiku. T7b merged."
 last_commit   = "e4baeee T7a station: Add/Stop service over ports, typed errors + fake-based tests (2026-12-05)"
 
 [problem]
