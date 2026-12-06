@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -52,21 +51,6 @@ func kitSync(app *App) error {
 
 	app.Log.Info("kit sync", "installed", installed, "published", published, "failed", installFailed+publishFailed)
 	return kitSyncResult(blocked, installFailed+publishFailed)
-}
-
-// kitCheckout returns the kit checkout directory. It returns errNoKit when no kit repo is configured
-// or the checkout is missing.
-func kitCheckout(app *App) (string, error) {
-	if app.Cfg.Kit.Repo == "" {
-		return "", errNoKit
-	}
-	dir := kitDir(app)
-	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-		return "", errNoKit
-	} else if err != nil {
-		return "", err
-	}
-	return dir, nil
 }
 
 // kitPull fast-forwards the kit checkout from origin dev. A missing dev branch is not an error.
