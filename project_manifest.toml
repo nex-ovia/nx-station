@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "redesign: T1-T9b1 done, T9b2 next"
-current_focus = "T9b2 root/device/projects/doctor commands via haiku. T9b1 merged (coderev 0)."
+phase         = "redesign: T1-T9b done, T9c next"
+current_focus = "T9c setup + cmd/nx-station main via haiku; prototype main.go removed. T9b2 merged (coderev 0)."
 last_commit   = "b7cc1bc T9b1 cli: list/add/stop/trust/ensure (preflight-gated) and log/log show + tests (2026-12-05)"
 
 [problem]
