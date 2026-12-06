@@ -20,31 +20,68 @@ type LocalItem struct {
 func Local(fsys fs.FS) ([]LocalItem, error) {
 	var items []LocalItem
 
+	scans := []func(fs.FS) ([]LocalItem, error){
+		localRouter,
+		func(f fs.FS) ([]LocalItem, error) { return localFiles(f, "rules", ".toml", KindRule) },
+		localSkills,
+		localTools,
+		func(f fs.FS) ([]LocalItem, error) { return localFiles(f, "commands", ".md", KindCommand) },
+	}
+	for _, scan := range scans {
+		found, err := scan(fsys)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, found...)
+	}
+
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Kind != items[j].Kind {
+			return items[i].Kind < items[j].Kind
+		}
+		return items[i].Name < items[j].Name
+	})
+	return items, nil
+}
+
+// localRouter returns the root CLAUDE.md router item when it is a regular file.
+func localRouter(fsys fs.FS) ([]LocalItem, error) {
 	root, err := readDir(fsys, ".")
 	if err != nil {
 		return nil, err
 	}
+	var items []LocalItem
 	for _, e := range root {
 		if e.Name() == "CLAUDE.md" && e.Type().IsRegular() {
 			items = append(items, LocalItem{Name: "claude-md", Kind: KindRouter, Path: "CLAUDE.md"})
 		}
 	}
+	return items, nil
+}
 
-	rules, err := readDir(fsys, "rules")
+// localFiles lists regular files in dir whose names end in suffix and whose stem passes nameRE, as items of kind.
+func localFiles(fsys fs.FS, dir, suffix string, kind Kind) ([]LocalItem, error) {
+	entries, err := readDir(fsys, dir)
 	if err != nil {
 		return nil, err
 	}
-	for _, e := range rules {
-		n, ok := strings.CutSuffix(e.Name(), ".toml")
+	var items []LocalItem
+	for _, e := range entries {
+		n, ok := strings.CutSuffix(e.Name(), suffix)
 		if ok && e.Type().IsRegular() && nameRE.MatchString(n) {
-			items = append(items, LocalItem{Name: n, Kind: KindRule, Path: path.Join("rules", e.Name())})
+			items = append(items, LocalItem{Name: n, Kind: kind, Path: path.Join(dir, e.Name())})
 		}
 	}
+	return items, nil
+}
 
+// localSkills lists skill folders under skills/ that contain a regular SKILL.md.
+func localSkills(fsys fs.FS) ([]LocalItem, error) {
 	skills, err := readDir(fsys, "skills")
 	if err != nil {
 		return nil, err
 	}
+	var items []LocalItem
 	for _, e := range skills {
 		if !e.Type().IsDir() || !nameRE.MatchString(e.Name()) {
 			continue
@@ -57,34 +94,21 @@ func Local(fsys fs.FS) ([]LocalItem, error) {
 			items = append(items, LocalItem{Name: e.Name(), Kind: KindSkill, Path: path.Join("skills", e.Name())})
 		}
 	}
+	return items, nil
+}
 
+// localTools lists tool folders under tools/ whose names pass nameRE.
+func localTools(fsys fs.FS) ([]LocalItem, error) {
 	tools, err := readDir(fsys, "tools")
 	if err != nil {
 		return nil, err
 	}
+	var items []LocalItem
 	for _, e := range tools {
 		if e.Type().IsDir() && nameRE.MatchString(e.Name()) {
 			items = append(items, LocalItem{Name: e.Name(), Kind: KindTool, Path: path.Join("tools", e.Name())})
 		}
 	}
-
-	commands, err := readDir(fsys, "commands")
-	if err != nil {
-		return nil, err
-	}
-	for _, e := range commands {
-		n, ok := strings.CutSuffix(e.Name(), ".md")
-		if ok && e.Type().IsRegular() && nameRE.MatchString(n) {
-			items = append(items, LocalItem{Name: n, Kind: KindCommand, Path: path.Join("commands", e.Name())})
-		}
-	}
-
-	sort.Slice(items, func(i, j int) bool {
-		if items[i].Kind != items[j].Kind {
-			return items[i].Kind < items[j].Kind
-		}
-		return items[i].Name < items[j].Name
-	})
 	return items, nil
 }
 
