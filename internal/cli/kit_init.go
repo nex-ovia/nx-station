@@ -14,6 +14,9 @@ import (
 // kitGit runs git for the kit checkout. Tests replace it.
 var kitGit kit.Git = kit.OSGit
 
+// allowLocalKitURL lets tests clone a local bare repo; production accepts SSH urls only.
+var allowLocalKitURL bool
+
 // kitInitCommand builds `kit init --repo <ssh url>`, which clones the kit repo and remembers it.
 func kitInitCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command {
 	var repo string
@@ -37,7 +40,7 @@ func kitInitCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Com
 // kitInit clones url into kitDir (or reuses a checkout of the same url), seeds kit.toml when
 // missing, and saves url as Cfg.Kit.Repo.
 func kitInit(app *App, url string) error {
-	if !strings.HasPrefix(url, "git@") && !strings.HasPrefix(url, "ssh://") {
+	if !allowLocalKitURL && !strings.HasPrefix(url, "git@") && !strings.HasPrefix(url, "ssh://") {
 		return fmt.Errorf("use an SSH url (git@host:owner/repo.git)")
 	}
 	dir := kitDir(app)
@@ -54,11 +57,18 @@ func kitInit(app *App, url string) error {
 		if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 			return err
 		}
-		if _, err := kitGit(filepath.Dir(dir), "clone", "-q", url, "kit"); err != nil {
-			return fmt.Errorf("kit: git clone: %w", err)
-		}
-		if _, err := kitGit(dir, "checkout", "-q", "-B", "dev"); err != nil {
-			return fmt.Errorf("kit: git checkout dev: %w", err)
+		// Clone dev so this device tracks origin/dev. If the remote has no dev yet (or the
+		// clone failed), start over from the default branch and create dev there.
+		if _, err := kitGit(filepath.Dir(dir), "clone", "-q", "-b", "dev", url, "kit"); err != nil {
+			if err := os.RemoveAll(dir); err != nil {
+				return err
+			}
+			if _, err := kitGit(filepath.Dir(dir), "clone", "-q", url, "kit"); err != nil {
+				return fmt.Errorf("kit: git clone: %w", err)
+			}
+			if _, err := kitGit(dir, "checkout", "-q", "-B", "dev"); err != nil {
+				return fmt.Errorf("kit: git checkout dev: %w", err)
+			}
 		}
 	default:
 		return err

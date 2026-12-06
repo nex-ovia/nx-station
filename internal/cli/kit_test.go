@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -113,8 +114,9 @@ func TestKitStatusCommand(t *testing.T) {
 
 // fakeKitGit records each git call as "dir | args" and fakes the results kit init reads.
 type fakeKitGit struct {
-	calls  []string
-	origin string // what `remote get-url origin` reports
+	calls       []string
+	origin      string // what `remote get-url origin` reports
+	noDevBranch bool   // `clone -b dev` fails, leaving a partial dir behind
 }
 
 func (f *fakeKitGit) run(dir string, args ...string) (string, error) {
@@ -122,7 +124,17 @@ func (f *fakeKitGit) run(dir string, args ...string) (string, error) {
 	switch args[0] {
 	case "clone":
 		// The clone target is the last argument, relative to dir; an empty repo clones to an empty dir.
-		return "", os.MkdirAll(filepath.Join(dir, args[len(args)-1]), 0o755)
+		target := filepath.Join(dir, args[len(args)-1])
+		if f.noDevBranch && strings.Contains(strings.Join(args, " "), "-b dev") {
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				return "", err
+			}
+			if err := os.WriteFile(filepath.Join(target, "partial"), nil, 0o644); err != nil {
+				return "", err
+			}
+			return "", errors.New("Remote branch dev not found in upstream origin")
+		}
+		return "", os.MkdirAll(target, 0o755)
 	case "remote":
 		return f.origin, nil
 	case "diff":
@@ -148,7 +160,7 @@ func kitInitApp(t *testing.T) (Env, *App, *fakeKitGit) {
 
 const testKitURL = "git@github.com:nex-ovia/nx-kit.git"
 
-// TestKitInitFresh: no checkout means clone, checkout dev, seed kit.toml, commit and push it, then save the repo.
+// TestKitInitFresh: no checkout means clone dev, seed kit.toml, commit and push it, then save the repo.
 func TestKitInitFresh(t *testing.T) {
 	env, app, f := kitInitApp(t)
 	dir := kitDir(app)
@@ -156,8 +168,7 @@ func TestKitInitFresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		filepath.Dir(dir) + " | clone -q " + testKitURL + " kit",
-		dir + " | checkout -q -B dev",
+		filepath.Dir(dir) + " | clone -q -b dev " + testKitURL + " kit",
 		dir + " | add -A -- kit.toml",
 		dir + " | diff --cached --quiet",
 		dir + " | commit -q -m kit: init index",
@@ -226,6 +237,99 @@ func TestKitInitRejectsHTTPS(t *testing.T) {
 	}
 	if len(f.calls) != 0 {
 		t.Fatalf("git calls = %q, want none", f.calls)
+	}
+}
+
+// TestKitInitDevMissingFallsBack: when the remote has no dev, the failed clone's partial dir is
+// removed, the default branch is cloned, and dev is created from it.
+func TestKitInitDevMissingFallsBack(t *testing.T) {
+	_, app, f := kitInitApp(t)
+	f.noDevBranch = true
+	dir := kitDir(app)
+	if err := kitInit(app, testKitURL); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		filepath.Dir(dir) + " | clone -q -b dev " + testKitURL + " kit",
+		filepath.Dir(dir) + " | clone -q " + testKitURL + " kit",
+		dir + " | checkout -q -B dev",
+		dir + " | add -A -- kit.toml",
+		dir + " | diff --cached --quiet",
+		dir + " | commit -q -m kit: init index",
+		dir + " | push -q origin HEAD:dev",
+	}
+	if !reflect.DeepEqual(f.calls, want) {
+		t.Fatalf("git calls =\n%q\nwant\n%q", f.calls, want)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "partial")); !os.IsNotExist(err) {
+		t.Fatalf("partial clone left behind: %v", err)
+	}
+}
+
+// kitTestGit runs git in dir with a fixed identity and fails the test on error.
+func kitTestGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com",
+		"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// TestKitInitTracksRemoteDev: with real git and a local bare origin whose HEAD is main, kit init
+// checks out origin's dev commit rather than a dev forked from main.
+func TestKitInitTracksRemoteDev(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not on PATH")
+	}
+	env, _, _ := testEnv(t)
+	app, err := NewApp(env, "kit init", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	seed := filepath.Join(root, "seed")
+	bare := filepath.Join(root, "origin.git")
+	kitTestGit(t, root, "init", "-q", seed)
+	kitTestGit(t, seed, "symbolic-ref", "HEAD", "refs/heads/main")
+	kitWrite(t, filepath.Join(seed, "m.txt"), "main")
+	kitTestGit(t, seed, "add", "-A")
+	kitTestGit(t, seed, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "main")
+	kitTestGit(t, seed, "checkout", "-q", "-b", "dev")
+	kitWrite(t, filepath.Join(seed, "kit.toml"), "schema_version = 1\n")
+	kitWrite(t, filepath.Join(seed, "x.txt"), "x")
+	kitTestGit(t, seed, "add", "-A")
+	kitTestGit(t, seed, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "x")
+	kitTestGit(t, root, "init", "-q", "--bare", bare)
+	kitTestGit(t, bare, "symbolic-ref", "HEAD", "refs/heads/main")
+	kitTestGit(t, seed, "push", "-q", bare, "main", "dev")
+	devSHA := kitTestGit(t, seed, "rev-parse", "dev")
+	mainSHA := kitTestGit(t, seed, "rev-parse", "main")
+	if devSHA == mainSHA {
+		t.Fatal("setup: dev and main must differ")
+	}
+
+	oldAllow, oldGit := allowLocalKitURL, kitGit
+	allowLocalKitURL, kitGit = true, kit.OSGit
+	t.Cleanup(func() { allowLocalKitURL, kitGit = oldAllow, oldGit })
+
+	if err := kitInit(app, bare); err != nil {
+		t.Fatal(err)
+	}
+	dir := kitDir(app)
+	if got := kitTestGit(t, dir, "branch", "--show-current"); got != "dev" {
+		t.Fatalf("branch = %q, want dev", got)
+	}
+	if got := kitTestGit(t, dir, "rev-parse", "HEAD"); got != devSHA {
+		t.Fatalf("HEAD = %s, want origin/dev %s (main is %s)", got, devSHA, mainSHA)
+	}
+	if got := kitTestGit(t, dir, "rev-parse", "origin/dev"); got != devSHA {
+		t.Fatalf("origin/dev = %s, want %s", got, devSHA)
 	}
 }
 
