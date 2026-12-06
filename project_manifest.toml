@@ -1,0 +1,115 @@
+[context]
+project       = "nx-station"
+summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
+phase         = "redesign"
+current_focus = "Restructure the single-file prototype (ca845a6) into layered packages with tests before first publish."
+last_commit   = "ca845a6 nx-station: Remote Control servers per device root for Claude Code (2026-12-05)"
+
+[planned.redesign]
+status = "approved 2026-12-05"
+why    = "Prototype is one 900-line main.go: no tests, no seams, side effects mixed with logic, undeclared deps."
+
+layout = [
+  "cmd/nx-station/main.go      : CLI wiring only (cobra commands -> station.Service)",
+  "internal/config             : Config/Root types, Load/Save, Validate (safe names, abs paths, limits)",
+  "internal/target             : Resolve(cfg, 'root[/repo]') -> Target{Server, Path, Window, Spawn}  (pure)",
+  "internal/station            : Service{Add, Stop, List, Ensure, Trust} over ports below (business rules)",
+  "internal/host               : ports + adapters: Terminal (tmux), Procs (pgrep), Scheduler (launchd)",
+  "internal/trust              : ~/.claude.json edit via encoding/json (drops jq), backup, shrink guard",
+  "internal/logx               : slog setup, rotation, `log show` diff renderer",
+  "internal/skill              : embedded SKILL.md + install",
+]
+
+patterns = [
+  "Ports & adapters: station depends on interfaces (Terminal, Procs, Scheduler, Clock); real adapters in host, fakes in tests",
+  "Constructor injection: station.New(cfg, deps) - no package globals (home, logger, logFile become fields)",
+  "Pure core: Resolve, paneState, slug, guessFolder, log rendering are side-effect free and table-tested",
+  "Typed errors: ErrNotTrusted, ErrMaxServers, ErrExited, ErrUnknownRoot -> CLI maps to one-line messages + exit codes",
+]
+
+tests = [
+  "config: load/save round-trip, validation table",
+  "target: resolve table (root, root/repo, git vs non-git spawn, unknown root)",
+  "station: Add with fake Terminal/Procs - already connected, not trusted, max_servers refusal, exited, trust prompt restart",
+  "trust: temp ~/.claude.json - sets only the one key, preserves others, writes backup, refuses on shrink",
+  "logx: rotation at size, show renderer golden output",
+  "CI: go vet, go test -race, golangci-lint, build darwin arm64/amd64",
+]
+
+dependencies = [
+  "github.com/BurntSushi/toml  - config file",
+  "github.com/spf13/cobra      - subcommands, help, shell completion",
+  "runtime: claude (Claude Code CLI), tmux, launchd (macOS) - jq removed",
+]
+
+readme = "<= 40 lines: one-line purpose, install, 6 commands, requirements/dependencies table, link to docs/architecture.md (one diagram)."
+
+execution = "Chunked via ~/.claude/tools/agent-dispatcher, one function/package per chunk, gate = go build && go test ./<pkg>; order: config -> target -> logx -> trust -> host -> station -> cmd -> CI/README."
+
+[planned.redesign.preflight]
+# internal/preflight: Check(deps) -> []Finding{Name, Found, Version, Min, Fix}; pure parsing, exec behind Procs port.
+command  = "nx-station doctor  (also runs first in setup, and in add/ensure when a check is stale)"
+checks   = [
+  "macOS            : runtime.GOOS == darwin, else exit 2 'unsupported OS'",
+  "claude           : on PATH; `claude --version` >= min; `claude remote-control --help` exposes --name --spawn --capacity (feature probe, not just version)",
+  "claude login     : `claude auth status` reports logged in",
+  "tmux             : on PATH; `tmux -V` >= min",
+  "launchd          : `launchctl print gui/<uid>` succeeds",
+]
+on_missing = [
+  "TTY + Homebrew present : print the exact fix, ask 'Install tmux with brew? [y/N]'; run only on y",
+  "claude missing         : never auto-install; print the official install command/link and exit 3",
+  "claude not logged in   : print 'run: claude auth login' and exit 3",
+  "non-TTY (skill, launchd): no prompts; one-line error with the fix + log link, exit 3",
+  "launchd ensure job     : logs ERROR with the fix once per hour (no spam), does not start servers",
+]
+exit_codes = "0 ok, 1 runtime error, 2 unsupported platform, 3 missing/outdated dependency"
+tests      = "version parse/compare table; probe-output parsing; prompt decision table (tty x brew x dep)"
+
+[planned.redesign.versioning]
+scheme        = "SemVer tags vX.Y.Z. 0.x: minor may break config/CLI (noted in CHANGELOG). 1.0 after a month of daily use on 2 devices."
+version_cmd   = "nx-station version -> version, commit, build date, go version (ldflags)"
+config_schema = "config.toml gets schema_version = 1; Load migrates older schemas forward and writes a backup; newer-than-supported -> exit 3 'upgrade nx-station'"
+changelog     = "CHANGELOG.md (Keep a Changelog); release notes generated from it"
+release       = "Releases ONLY from main: tag vX.Y.Z on main (after dev->main PR). Workflow refuses a tag whose commit is not on origin/main -> CI test -> darwin arm64/amd64 tarballs + checksums -> GitHub release -> commits formula url+sha256 to nex-ovia/homebrew-tap (default branch) using secret TAP_TOKEN (user-provided)."
+support_matrix = [
+  "README table: nx-station version | min Claude Code | min tmux | macOS",
+  "Initial mins = versions verified on the mini (2026-12-05): Claude Code 2.1.337, tmux 3.6b, macOS 27.2.1",
+  "Lower mins only after CI/manual test proves them; feature probe guards Claude Code flag changes between versions",
+]
+
+[planned.redesign.testing]
+levels = [
+  "unit        : every internal pkg, fakes for Terminal/Procs/Scheduler/Clock; no tmux, no claude; runs everywhere (go test -race)",
+  "integration : real tmux + a stub `claude` script on PATH that prints the real rc screens (Ready, Connected, trust prompt, exit); covers add/stop/list/ensure/max_servers/restart; temp HOME, never touches the user's ~/.claude.json",
+  "launchd     : setup in temp HOME on a CI runner -> plist written, `launchctl print` shows job, bootout cleans up",
+  "e2e (manual, release checklist): real Claude Code on the mini - add root, start session from phone + web, worktree created, stop, network drop -> ensure recovers",
+]
+ci_matrix = [
+  "GitHub macOS runners: arm64 (macos-latest) + Intel if GitHub still offers one at release time",
+  "tmux: Homebrew current (+ oldest version claimed in the support table, built from source in CI)",
+  "Claude Code: stub for CI (no login possible in CI); real version is covered by the manual e2e and recorded per release",
+]
+fixtures = "testdata/rc-screens/*.txt captured from real `claude rc` output per Claude Code version; refreshed when the feature probe or e2e finds a change"
+
+[planned.redesign.support]
+# Each row lands in README as: condition | status | basis (tested / probe / untested)
+supported = [
+  "macOS arm64 + Intel, versions in the support table             | tested (CI + mini)",
+  "Install: brew tap, release tarball, go install                 | tested (CI)",
+  "Claude Code logged in with a claude.ai subscription            | tested (mini, e2e)",
+  "Roots: git repo (worktree per session) and plain folder (same-dir) | tested",
+  "Nested repos inside a root (root/repo servers)                 | tested",
+  "Several devices on one account (names prefixed by device)       | tested once a 2nd device is enrolled",
+]
+degraded = [
+  "Network drop > ~10 min: rc exits; ensure restarts always_on roots within 5 min, repo servers stay down until `add` | observed",
+  "Laptop sleep: servers drop while asleep; ensure restarts on wake                                                   | untested",
+  "Claude Code update changes rc flags/screens: doctor feature probe fails -> exit 3 with message, no silent misbehaviour | probe",
+]
+unsupported = [
+  "Linux / Windows (no launchd; port = new Scheduler adapter: systemd user unit)  | by design for v0.x",
+  "Claude Code API-key auth (no claude.ai account)                               | untested, expected unsupported",
+  "Team/Enterprise plans where admin disabled Remote Control                     | untested",
+  "Agents other than Claude Code                                                 | by design",
+]
