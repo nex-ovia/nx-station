@@ -2,7 +2,9 @@ package cli
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/nex-ovia/nx-station/internal/station"
 	"github.com/spf13/cobra"
@@ -14,12 +16,14 @@ func init() {
 }
 
 // listCommand builds `list [root]`, which shows the servers that have processes.
+// With --all it also prints a table of every candidate server.
 func listCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "list [root]",
 		Short: "list running Remote Control servers",
 		Args:  cobra.MaximumNArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
+			all, _ := c.Flags().GetBool("all")
 			app, err := get("list", true)
 			if err != nil {
 				return err
@@ -29,10 +33,41 @@ func listCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Comman
 				return err
 			}
 			logRows(app, rows)
+			if all {
+				_, _ = fmt.Fprint(app.Stdout, listTable(rows))
+			}
 			app.Done(summarize(rows))
 			return nil
 		},
 	}
+	cmd.Flags().BoolP("all", "a", false, "show every candidate server and why it is or is not running")
+	return cmd
+}
+
+// listTable builds the `list --all` table: one row per candidate server with its
+// trust, state, PIDs and path, then a line on how to make a folder a candidate.
+func listTable(rows []station.Server) string {
+	var b strings.Builder
+	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "SERVER\tTRUSTED\tSTATE\tPIDS\tPATH")
+	for _, r := range rows {
+		trusted := "no"
+		if r.Trusted {
+			trusted = "yes"
+		}
+		pids := "-"
+		if len(r.PIDs) > 0 {
+			s := make([]string, len(r.PIDs))
+			for i, p := range r.PIDs {
+				s[i] = strconv.Itoa(p)
+			}
+			pids = strings.Join(s, ",")
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.Server, trusted, serverLabel(r), pids, r.Path)
+	}
+	_ = tw.Flush()
+	b.WriteString("only git repos under a root are candidates; trust with: nx-station trust <root>/<repo>\n")
+	return b.String()
 }
 
 // addCommand builds `add <root>[/<repo>]`, which starts one server.

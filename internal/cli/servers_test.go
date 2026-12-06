@@ -54,6 +54,26 @@ func TestListNoRootsSaysNone(t *testing.T) {
 	}
 }
 
+// TestListTable checks the `list --all` table: an idle untrusted row, an idle
+// trusted row, and a connected row with two PIDs.
+func TestListTable(t *testing.T) {
+	rows := []station.Server{
+		{Spec: "a", Server: "mini-a", Path: "/r/a"},
+		{Spec: "b", Server: "mini-b", Path: "/r/b", Trusted: true},
+		{Spec: "c", Server: "mini-c", Path: "/r/c", Trusted: true, State: host.Connected, PIDs: []int{101, 202}},
+	}
+	want := strings.Join([]string{
+		"SERVER  TRUSTED  STATE      PIDS     PATH",
+		"mini-a  no       idle       -        /r/a",
+		"mini-b  yes      idle       -        /r/b",
+		"mini-c  yes      connected  101,202  /r/c",
+		"only git repos under a root are candidates; trust with: nx-station trust <root>/<repo>",
+	}, "\n") + "\n"
+	if got := listTable(rows); got != want {
+		t.Fatalf("listTable() =\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestAddUnknownRootFails(t *testing.T) {
 	env, _, errOut := testEnv(t)
 	env.Exec = noProcsExec
