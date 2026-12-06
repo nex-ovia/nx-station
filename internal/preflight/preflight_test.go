@@ -88,7 +88,7 @@ func TestCheckStatuses(t *testing.T) {
 			name: "claude outdated is advisory and still runs rc and login",
 			goos: "darwin",
 			mutate: func(r *fakeRunner) {
-				r.outs["claude --version"] = fakeOut{out: "2.1.100 (Claude Code)"}
+				r.outs["claude --version"] = fakeOut{out: "2.0.77 (Claude Code)"}
 			},
 			want: map[string]Status{"macos": OK, "claude": Advisory, "claude-rc": OK, "claude-login": OK, "tmux": OK, "launchd": OK},
 		},
@@ -190,7 +190,7 @@ func TestCheckFixAndDetail(t *testing.T) {
 	}
 
 	r = goodRunner()
-	r.outs["claude --version"] = fakeOut{out: "2.1.100 (Claude Code)"}
+	r.outs["claude --version"] = fakeOut{out: "2.0.77 (Claude Code)"}
 	f, _ = findByName(Check(r, "darwin", 501), "claude")
 	if f.Fix != "claude update" {
 		t.Errorf("claude Fix = %q, want %q", f.Fix, "claude update")
@@ -248,13 +248,22 @@ func TestDecide(t *testing.T) {
 	}
 }
 
+func TestPatchOnMinorLineIsOK(t *testing.T) {
+	r := goodRunner()
+	r.outs["claude --version"] = fakeOut{out: "2.1.332 (Claude Code)"}
+	f, _ := findByName(Check(r, "darwin", 501), "claude")
+	if f.Status != OK {
+		t.Fatalf("claude 2.1.332 status = %v, want OK (patch versions never warn)", f.Status)
+	}
+}
+
 func TestOldClaudeIsAdvisory(t *testing.T) {
 	r := goodRunner()
-	r.outs["claude --version"] = fakeOut{out: "2.1.100 (Claude Code)"}
+	r.outs["claude --version"] = fakeOut{out: "2.0.77 (Claude Code)"}
 	fs := Check(r, "darwin", 501)
 	f, _ := findByName(fs, "claude")
-	if f.Status != Advisory || f.Found != "2.1.100" || f.Fix != "claude update" {
-		t.Fatalf("claude = %+v, want Advisory with Found 2.1.100 and Fix claude update", f)
+	if f.Status != Advisory || f.Found != "2.0.77" || f.Fix != "claude update" {
+		t.Fatalf("claude = %+v, want Advisory with Found 2.0.77 and Fix claude update", f)
 	}
 	if !AllOK(fs) {
 		t.Error("AllOK = false, want true: an old claude must not block")

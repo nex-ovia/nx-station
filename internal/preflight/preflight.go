@@ -17,7 +17,10 @@ type Runner interface {
 
 // Minimums are versions verified on the reference device (2026-12-05).
 var (
-	MinClaude = Version{2, 1, 337}
+	// MinClaude is the floor for the 2.1 line: the major.minor line, not a patch.
+	// Patch differences never warn. The hard requirement is the remote-control flag
+	// probe (checkRC), not this version.
+	MinClaude = Version{2, 1, 0}
 	MinTmux   = Version{3, 6, 0}
 )
 
