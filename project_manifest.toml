@@ -2,7 +2,7 @@
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
 phase         = "post-0.1.0 fixes"
-current_focus = "launchd PATH fix merged; mini migrated to nx-station"
+current_focus = "release 0.1.1 (launchd PATH fix, formula audit fix) via dev -> main PR with auto-merge"
 last_commit   = "bd6f54f setup: launchd PATH starts with the user's claude folder (2026-12-06)"
 
 [problem]
