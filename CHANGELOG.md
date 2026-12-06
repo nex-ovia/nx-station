@@ -1,0 +1,19 @@
+# Changelog
+
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/). Before 1.0.0, a minor version may break config or CLI; such changes are marked **Breaking**.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-05
+
+### Added
+
+- Per-device roots: named folders with `capacity`, `max_servers`, `always_on` and `project` settings.
+- On-demand repo servers: `add <root>/<repo>` starts a server with a worktree per session, bounded by `max_servers`.
+- Always-on roots kept up by a launchd job that runs `nx-station ensure` every 5 minutes.
+- `doctor` and preflight checks; missing or outdated dependencies exit 3.
+- Schema-versioned config (`schema_version = 1`). A config without `schema_version` is read as 1; a newer schema exits 3.
+- `trust` sets `hasTrustDialogAccepted` for one folder in `~/.claude.json` via `encoding/json`, writes a `.bak.<timestamp>` copy first, and refuses writes that would halve the file. No jq.
+- logfmt run log, rotated at 1 MB; `log` and `log show [lines]`.
+- `/nx-station` skill, installed by `setup`.
+- Homebrew tap formula that installs prebuilt darwin arm64 and amd64 binaries.

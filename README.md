@@ -1,10 +1,6 @@
 # nx-station
 
-Start Claude Code sessions on your own machines from your phone or claude.ai — no Desktop app.
-
-nx-station keeps Claude Code Remote Control (`claude remote-control`) servers running on a device for the folders you choose ("roots"). Each server shows up in the Claude app and on claude.ai as `<device>-<root>` (e.g. `mini-nexovia`), and new sessions started there run on your machine with your local tools, config and files.
-
-Part of the [nex-ovia](https://www.nex-ovia.com/tools/) toolset. **Supports Claude Code only. macOS only** (launchd + tmux).
+Keeps Claude Code Remote Control servers running per named folder ("root") on a Mac, so phone and claude.ai can start sessions there.
 
 ## Install
 
@@ -13,35 +9,32 @@ brew install nex-ovia/tap/nx-station
 nx-station setup
 ```
 
-`setup` asks for the device name and your claude.ai Project names, suggests one root per Project (folder guessed from your home directory), then installs:
-
-- a launchd agent that keeps `always_on` roots up (at login and every 5 minutes),
-- the `/nx-station` skill in `~/.claude/skills/nx-station/` so you can manage it from any Claude session.
-
-Requirements: [Claude Code](https://code.claude.com) logged in on a paid plan, `tmux`, `jq` (installed by the formula).
+`setup` runs `doctor`, asks for the device name and your claude.ai Projects, then installs the launchd job and the `/nx-station` skill.
 
 ## Use
 
 ```sh
-nx-station list                         # servers on this device and their state
-nx-station root add nexovia ~/nex-ovia.com --always-on --project "Nex-ovia"
-nx-station add nexovia/genome           # on-demand server for a repo inside a root (worktree per session)
-nx-station stop nexovia/genome
-nx-station trust nexovia/genome         # mark a folder trusted for Claude Code (backs up ~/.claude.json)
-nx-station device mini                  # rename this device
-nx-station log show                     # recent events
+nx-station list                                                       # servers on this device and their state
+nx-station root add nexovia ~/code --always-on --project "Nex-ovia"   # add a root folder
+nx-station add nexovia/genome                                         # start a repo server (root/repo)
+nx-station stop nexovia/genome                                        # stop a server
+nx-station trust nexovia/genome                                       # mark the folder trusted in ~/.claude.json
+nx-station doctor                                                     # check host dependencies
+nx-station log show                                                   # last 20 log events
 ```
 
-From a Claude session: `/nx-station list`, `/nx-station add nexovia/genome`.
+## Requirements
 
-## How it works
+| Dependency | Version | Notes |
+|---|---|---|
+| macOS | arm64 or Intel, tested 27.2 | Linux and Windows are not supported |
+| Claude Code | >= 2.1.337 | claude.ai login; `remote-control` must accept `--name --spawn --capacity` |
+| tmux | >= 3.6 | installed by the Homebrew formula |
+| github.com/BurntSushi/toml | v1.4.0 | Go build dependency only |
+| github.com/spf13/cobra | v1.8.1 | Go build dependency only |
 
-- Config: `~/.config/nx-station/config.toml` — device name, Project names, roots (`path`, `capacity` = concurrent sessions per server, `max_servers` = repo servers per root, `always_on`).
-- Servers run `claude remote-control --name <device>-<root>[/<repo>]` in a hidden tmux session `rc`. Git roots and repos use `--spawn worktree`, so parallel sessions don't collide.
-- Only `always_on` roots start automatically; repo servers start when you ask, keeping load on the machine bounded.
-- Logs: logfmt in `<first always-on root>/_logs/nx-station.log` (readable from claude.ai sessions on that root), rotated at 1 MB.
-- `trust` sets the documented `hasTrustDialogAccepted` key for that folder only, after warning about project allow-rules and hooks. Nothing else in `~/.claude.json` is touched.
+## Not supported
 
-## License
+Linux/Windows, Claude Code API-key auth, agents other than Claude Code.
 
-Apache-2.0
+[Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md) · Apache-2.0
