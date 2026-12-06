@@ -2,7 +2,7 @@
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
 phase         = "0.1.4 ux fixes"
-current_focus = "c19 merged; releasing 0.1.4"
+current_focus = "c19a-d merged; releasing 0.1.4"
 last_commit   = "8f73af1 list --all: table of every candidate and why (2026-12-06)"
 
 [problem]
