@@ -30,6 +30,13 @@ type Row struct {
 	State State
 }
 
+// choices is the per-device publish, subscribe and held selections, keyed by name.
+type choices struct {
+	publish   map[string]bool
+	subscribe map[string]bool
+	held      map[string]bool
+}
+
 // Status merges the items under claude (a ~/.claude tree) with the kit index ix and the
 // per-device choices: publish and subscribe hold item names (subscribe also takes scope words),
 // held holds names of local-only items. Content is compared between Home(it) in claude and
@@ -39,12 +46,8 @@ func Status(claude, kitFS fs.FS, ix Index, publish, subscribe, held []string) ([
 	if err != nil {
 		return nil, err
 	}
-	pub, sub, hold := toSet(publish), toSet(subscribe), toSet(held)
-
-	indexed := make(map[itemKey]Item, len(ix.Items))
-	for _, it := range ix.Items {
-		indexed[itemKey{it.Kind, it.Name}] = it
-	}
+	ch := choices{publish: toSet(publish), subscribe: toSet(subscribe), held: toSet(held)}
+	indexed := indexItems(ix.Items)
 
 	var rows []Row
 	seen := make(map[itemKey]bool)
@@ -52,46 +55,87 @@ func Status(claude, kitFS fs.FS, ix Index, publish, subscribe, held []string) ([
 		k := itemKey{li.Kind, li.Name}
 		it, ok := indexed[k]
 		if !ok {
-			st := StateLocal
-			if hold[li.Name] {
-				st = StateHeld
-			}
-			rows = append(rows, Row{Name: li.Name, Kind: li.Kind, State: st})
+			rows = append(rows, Row{Name: li.Name, Kind: li.Kind, State: localState(li.Name, ch)})
 			continue
 		}
 		seen[k] = true
-		same, err := itemMatchesKit(claude, kitFS, it)
+		row, err := indexedRow(claude, kitFS, it, ch)
 		if err != nil {
 			return nil, err
 		}
-		st := StateSubscribed
-		switch {
-		case !same:
-			st = StateDrifted
-		case pub[it.Name]:
-			st = StatePublished
-		}
-		rows = append(rows, Row{Name: it.Name, Kind: it.Kind, Scope: it.Scope, State: st})
+		rows = append(rows, row)
 	}
 
-	for _, it := range ix.Items {
+	rows = append(rows, unseenRows(ix.Items, seen, ch)...)
+	sortRows(rows)
+	return rows, nil
+}
+
+// indexItems maps each kit item by its kind and name.
+func indexItems(items []Item) map[itemKey]Item {
+	indexed := make(map[itemKey]Item, len(items))
+	for _, it := range items {
+		indexed[itemKey{it.Kind, it.Name}] = it
+	}
+	return indexed
+}
+
+// localState is the state of an item on this device only: held when held back, otherwise local.
+func localState(name string, ch choices) State {
+	if ch.held[name] {
+		return StateHeld
+	}
+	return StateLocal
+}
+
+// indexedRow builds the row for an item that is both on this device and in the kit index.
+func indexedRow(claude, kitFS fs.FS, it Item, ch choices) (Row, error) {
+	same, err := itemMatchesKit(claude, kitFS, it)
+	if err != nil {
+		return Row{}, err
+	}
+	return Row{Name: it.Name, Kind: it.Kind, Scope: it.Scope, State: indexedState(it.Name, same, ch)}, nil
+}
+
+// indexedState is the state of an item in the kit and on this device, given whether contents match.
+func indexedState(name string, same bool, ch choices) State {
+	switch {
+	case !same:
+		return StateDrifted
+	case ch.publish[name]:
+		return StatePublished
+	}
+	return StateSubscribed
+}
+
+// unseenRows builds the rows for kit items that are not on this device.
+func unseenRows(items []Item, seen map[itemKey]bool, ch choices) []Row {
+	var rows []Row
+	for _, it := range items {
 		if seen[itemKey{it.Kind, it.Name}] {
 			continue
 		}
-		st := StateAvailable
-		if sub[string(it.Scope)] || sub[it.Name] {
-			st = StateSubscribed
-		}
-		rows = append(rows, Row{Name: it.Name, Kind: it.Kind, Scope: it.Scope, State: st})
+		rows = append(rows, Row{Name: it.Name, Kind: it.Kind, Scope: it.Scope, State: availableState(it, ch)})
 	}
+	return rows
+}
 
+// availableState is the state of a kit item not on this device: subscribed when its name or scope is chosen.
+func availableState(it Item, ch choices) State {
+	if ch.subscribe[string(it.Scope)] || ch.subscribe[it.Name] {
+		return StateSubscribed
+	}
+	return StateAvailable
+}
+
+// sortRows orders rows by Kind, then Name, keeping the relative order of equal keys.
+func sortRows(rows []Row) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		if rows[i].Kind != rows[j].Kind {
 			return rows[i].Kind < rows[j].Kind
 		}
 		return rows[i].Name < rows[j].Name
 	})
-	return rows, nil
 }
 
 func toSet(xs []string) map[string]bool {
