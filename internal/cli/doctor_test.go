@@ -146,7 +146,7 @@ func TestDoctorMissingClaudeDoesNotPrompt(t *testing.T) {
 
 func TestDoctorOutdatedClaudeIsAdvisory(t *testing.T) {
 	h := healthyHost()
-	h.outs["claude --version"] = "2.1.0 (Claude Code)"
+	h.outs["claude --version"] = "2.0.77 (Claude Code)"
 	env, out, errOut := doctorEnv(t, h, "darwin", false, "")
 	if code := Execute(env, []string{"doctor"}); code != ExitOK {
 		t.Fatalf("exit = %d, want %d; stderr = %q", code, ExitOK, errOut.String())

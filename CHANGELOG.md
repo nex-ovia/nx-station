@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-06
+
+### Changed
+
+- Claude Code floor is now the 2.1 release line: any 2.1.x passes with no warning (Homebrew's cask trails Anthropic's releases by a few patches). The `remote-control` flag check stays the hard requirement.
+
 ## [0.1.2] - 2026-12-06
 
 ### Changed
