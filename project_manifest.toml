@@ -3,7 +3,7 @@ project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
 phase         = "0.1.4 ux fixes"
 current_focus = "c19a merged"
-last_commit   = "a12296b preflight: claude floor is the 2.1 line; patch versions never warn (2026-12-06)"
+last_commit   = "ede4ba5 cli: idle servers show idle, not running (2026-12-06)"
 
 [problem]
 statement = "Starting Claude Code sessions on my own machines from phone/web needs the Desktop app or a manually started `claude rc`; servers die on network loss, nested repos collide, nothing tracks what runs where."
