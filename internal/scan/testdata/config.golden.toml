@@ -9,7 +9,7 @@ regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'''
 [[rules]]
 id = 'nx-pii-phone'
 description = 'phone number'
-regex = '''\+?\d{1,3}[ .-]?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}'''
+regex = '''(?:\+\d{1,3}[ .-]?)?(?:\(\d{3}\)[ .-]?|\b\d{3}[ .-])\d{3}[ .-]\d{4}\b'''
 
 [[rules]]
 id = 'nx-pii-ssn'

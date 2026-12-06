@@ -36,6 +36,39 @@ func TestConfigGolden(t *testing.T) {
 	}
 }
 
+func TestPhoneRule(t *testing.T) {
+	var re *regexp.Regexp
+	for _, p := range piiRules {
+		if p.id == "nx-pii-phone" {
+			re = regexp.MustCompile(p.re)
+		}
+	}
+	if re == nil {
+		t.Fatal("nx-pii-phone rule not found in piiRules")
+	}
+
+	cases := []struct {
+		s    string
+		want bool
+	}{
+		{"(415) 555-0123", true},
+		{"415-555-0123", true},
+		{"415.555.0123", true},
+		{"+1 415 555 0123", true},
+		{"+44 207-555-0123", true},
+		{"1700000000123", false},
+		{"1234567890", false},
+		{"20261206", false},
+		{"v2.1.337", false},
+		{"10.0.0.1", false},
+	}
+	for _, c := range cases {
+		if got := re.MatchString(c.s); got != c.want {
+			t.Errorf("nx-pii-phone match(%q) = %v, want %v", c.s, got, c.want)
+		}
+	}
+}
+
 func TestConfigParses(t *testing.T) {
 	var m map[string]any
 	if _, err := toml.Decode(Config(goldenInput), &m); err != nil {
