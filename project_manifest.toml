@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "redesign: T1-T3 done, T4 next"
-current_focus = "T4 internal/trust via haiku (opus review required). T3 merged."
+phase         = "redesign: T1-T4 done, T5 next"
+current_focus = "T5 internal/preflight via haiku. T4 merged after opus review (backup overwrite, symlink, tmp cleanup, HTML escape fixed; verified on a copy of real ~/.claude.json)."
 last_commit   = "9c9c48f T3 logx: logfmt log, rotation, tail, diff renderer + golden tests (2026-12-05)"
 
 [problem]
