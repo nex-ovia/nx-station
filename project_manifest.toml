@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "kit build: 22 chunks merged"
-current_focus = "next: k9c kit publish"
+phase         = "kit build: 23 chunks merged"
+current_focus = "next: k9d subscribe + sync (pull/install), release 0.2.0 on user's word"
 last_commit   = "2e1ab64 kit init: track existing remote dev; create dev only on an empty repo (2026-12-06)"
 
 [problem]
