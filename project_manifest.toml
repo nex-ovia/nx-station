@@ -287,7 +287,7 @@ changelog     = "CHANGELOG.md (Keep a Changelog); release notes generated from i
 release       = "Releases ONLY from main: dev->main PR auto-merges once required check `test` passes (main protected, auto-merge on). Push to main -> release workflow reads the top ## [X.Y.Z] in CHANGELOG, skips if tag vX.Y.Z exists, else -> CI test -> darwin arm64/amd64 tarballs + checksums -> GitHub release (creates tag vX.Y.Z at the main commit) -> commits formula url+sha256 to nex-ovia/homebrew-tap (default branch) using secret TAP_TOKEN (user-provided)."
 support_matrix = [
   "README table: nx-station version | min Claude Code | min tmux | macOS",
-  "Initial mins = versions verified on the mini (2026-12-05): Claude Code 2.1.337, tmux 3.6b, macOS 27.2.1",
+  "Claude Code floor = 2.1 line (2.1.0) since 0.1.3 (user: patch mismatch is fine; Homebrew cask trails); hard requirement = remote-control flag probe. Initial mins verified on the mini (2026-12-05): Claude Code 2.1.337, tmux 3.6b, macOS 27.2.1",
   "Lower mins only after CI/manual test proves them; feature probe guards Claude Code flag changes between versions",
 ]
 
