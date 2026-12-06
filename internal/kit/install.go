@@ -44,17 +44,11 @@ type fileEntry struct {
 // backedUp is true. A symlink at the target, or at the backup root, is refused and nothing is changed.
 func Install(kitDir, claudeDir string, it LocalItem, stamp string) (backedUp bool, err error) {
 	dest, home := Dest(it), Home(it)
-	if dest == "" || home == "" {
-		return false, fmt.Errorf("%s %q: no install location", it.Kind, it.Name)
-	}
-	if !nameRE.MatchString(it.Name) {
-		return false, fmt.Errorf("invalid item name %q", it.Name)
-	}
-	if stamp == "" || stamp == "." || stamp == ".." || strings.ContainsAny(stamp, `/\`) {
-		return false, fmt.Errorf("invalid backup stamp %q", stamp)
+	if err := validateInstall(it, dest, home, stamp); err != nil {
+		return false, err
 	}
 
-	folder := it.Kind == KindSkill || it.Kind == KindTool
+	folder := isFolderKind(it.Kind)
 	src := filepath.Join(kitDir, filepath.FromSlash(dest))
 	target := filepath.Join(claudeDir, filepath.FromSlash(home))
 	backupRoot := filepath.Join(claudeDir, backupDirName)
@@ -65,66 +59,117 @@ func Install(kitDir, claudeDir string, it LocalItem, stamp string) (backedUp boo
 		return false, err
 	}
 
-	info, lerr := os.Lstat(target)
-	exists := lerr == nil
-	if lerr != nil && !errors.Is(lerr, fs.ErrNotExist) {
-		return false, lerr
-	}
-	if exists && info.Mode()&fs.ModeSymlink != 0 {
-		return false, fmt.Errorf("refusing to replace symlink %s", target)
+	info, exists, err := statTarget(target)
+	if err != nil {
+		return false, err
 	}
 	if exists {
-		same, err := sameContent(target, want, folder)
-		if err != nil {
-			return false, err
-		}
-		if same {
+		if sameContent(target, want, folder) {
 			return false, nil
 		}
-		for _, p := range []string{backupRoot, filepath.Join(backupRoot, stamp)} {
-			if fi, err := os.Lstat(p); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
-				return false, fmt.Errorf("refusing to back up into symlink %s", p)
-			} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return false, err
-			}
-		}
-		if err := copyOut(target, backup); err != nil {
-			return false, err
-		}
-		if folder && info.IsDir() {
-			if err := pruneStale(target, want); err != nil {
-				return false, err
-			}
-		} else if err := os.RemoveAll(target); err != nil {
+		if err := backupExisting(target, backupRoot, stamp, backup, info, want, folder); err != nil {
 			return false, err
 		}
 		backedUp = true
 	}
 
+	if err := writeEntries(target, want, folder); err != nil {
+		return backedUp, err
+	}
+	return backedUp, nil
+}
+
+// validateInstall rejects items with no install location, invalid names, and unusable backup stamps.
+func validateInstall(it LocalItem, dest, home, stamp string) error {
+	if dest == "" || home == "" {
+		return fmt.Errorf("%s %q: no install location", it.Kind, it.Name)
+	}
+	if !nameRE.MatchString(it.Name) {
+		return fmt.Errorf("invalid item name %q", it.Name)
+	}
+	if stamp == "" || stamp == "." || stamp == ".." || strings.ContainsAny(stamp, `/\`) {
+		return fmt.Errorf("invalid backup stamp %q", stamp)
+	}
+	return nil
+}
+
+// isFolderKind reports whether the kind installs as a directory tree rather than a single file.
+func isFolderKind(k Kind) bool {
+	return k == KindSkill || k == KindTool
+}
+
+// statTarget reports whether target exists and its info. A symlink at target is refused.
+func statTarget(target string) (fs.FileInfo, bool, error) {
+	info, lerr := os.Lstat(target)
+	if lerr != nil && !errors.Is(lerr, fs.ErrNotExist) {
+		return nil, false, lerr
+	}
+	if lerr != nil {
+		return nil, false, nil
+	}
+	if info.Mode()&fs.ModeSymlink != 0 {
+		return nil, true, fmt.Errorf("refusing to replace symlink %s", target)
+	}
+	return info, true, nil
+}
+
+// backupExisting copies the existing target into the backup folder, then clears it out of the way.
+func backupExisting(target, backupRoot, stamp, backup string, info fs.FileInfo, want []fileEntry, folder bool) error {
+	if err := checkBackupRoot(backupRoot, stamp); err != nil {
+		return err
+	}
+	if err := copyOut(target, backup); err != nil {
+		return err
+	}
+	if folder && info.IsDir() {
+		return pruneStale(target, want)
+	}
+	return os.RemoveAll(target)
+}
+
+// checkBackupRoot refuses to back up into a symlinked backup root or stamp folder.
+func checkBackupRoot(backupRoot, stamp string) error {
+	for _, p := range []string{backupRoot, filepath.Join(backupRoot, stamp)} {
+		if fi, err := os.Lstat(p); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("refusing to back up into symlink %s", p)
+		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeEntries creates target (for folders) and writes every wanted file beneath it.
+func writeEntries(target string, want []fileEntry, folder bool) error {
 	if folder {
 		if err := os.MkdirAll(target, 0o755); err != nil {
-			return backedUp, err
+			return err
 		}
 		if err := os.Chmod(target, 0o755); err != nil {
-			return backedUp, err
+			return err
 		}
 	}
 	for _, e := range want {
-		p := target
-		if folder {
-			p = filepath.Join(target, filepath.FromSlash(e.rel))
-		}
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			return backedUp, err
-		}
-		if err := os.WriteFile(p, e.data, 0o644); err != nil {
-			return backedUp, err
-		}
-		if err := os.Chmod(p, 0o644); err != nil {
-			return backedUp, err
+		if err := writeEntry(target, e, folder); err != nil {
+			return err
 		}
 	}
-	return backedUp, nil
+	return nil
+}
+
+// writeEntry writes one file, under target when target is a folder.
+func writeEntry(target string, e fileEntry, folder bool) error {
+	p := target
+	if folder {
+		p = filepath.Join(target, filepath.FromSlash(e.rel))
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(p, e.data, 0o644); err != nil {
+		return err
+	}
+	return os.Chmod(p, 0o644)
 }
 
 // pruneStale removes the allowlisted local files under dir that the kit no longer ships, then the directories
@@ -183,25 +228,35 @@ func readSource(src string, folder bool) ([]fileEntry, error) {
 
 // sameContent reports whether target holds exactly the wanted files with identical bytes. Any read problem
 // counts as "not the same", so the caller takes a backup (which surfaces real errors) before replacing.
-func sameContent(target string, want []fileEntry, folder bool) (bool, error) {
+func sameContent(target string, want []fileEntry, folder bool) bool {
 	if !folder {
-		data, err := os.ReadFile(target)
-		return err == nil && len(want) == 1 && bytes.Equal(data, want[0].data), nil
+		return sameSingleFile(target, want)
 	}
+	return sameTree(target, want)
+}
+
+// sameSingleFile reports whether target is a file whose bytes match the one wanted entry.
+func sameSingleFile(target string, want []fileEntry) bool {
+	data, err := os.ReadFile(target)
+	return err == nil && len(want) == 1 && bytes.Equal(data, want[0].data)
+}
+
+// sameTree reports whether target is a folder holding exactly the wanted files with identical bytes.
+func sameTree(target string, want []fileEntry) bool {
 	fi, err := os.Stat(target)
 	if err != nil || !fi.IsDir() {
-		return false, nil
+		return false
 	}
 	got, err := readSource(target, true)
 	if err != nil || len(got) != len(want) {
-		return false, nil
+		return false
 	}
 	for i := range want {
 		if got[i].rel != want[i].rel || !bytes.Equal(got[i].data, want[i].data) {
-			return false, nil
+			return false
 		}
 	}
-	return true, nil
+	return true
 }
 
 // copyOut copies a file or a whole directory tree from src to dst, which must not already exist.
