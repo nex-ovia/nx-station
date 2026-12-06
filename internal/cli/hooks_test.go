@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/nex-ovia/nx-station/internal/config"
 )
 
 const hookBin = "/opt/homebrew/bin/nx-station"
@@ -203,6 +205,137 @@ func TestHooksFallsBackToExecutable(t *testing.T) {
 	}
 	if !strings.Contains(readFile(t, path), "/Users/me/go/bin/nx-station scan") {
 		t.Fatalf("hook does not fall back to Executable:\n%s", readFile(t, path))
+	}
+}
+
+// setTargets writes the device config with the given kit targets.
+func setTargets(t *testing.T, env Env, targets ...string) {
+	t.Helper()
+	c := config.Config{Device: "mini", Kit: config.Kit{Targets: targets}}
+	if err := config.Save(env.ConfigPath(), c); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// cursorPathOf is the Cursor hooks file under env's home.
+func cursorPathOf(env Env) string {
+	return filepath.Join(env.Home, ".cursor", "hooks.json")
+}
+
+// cursorEventList returns the entries under hooks[event] of the Cursor file at path.
+func cursorEventList(t *testing.T, path, event string) []map[string]any {
+	t.Helper()
+	hooks, _ := readJSON(t, path)["hooks"].(map[string]any)
+	raw, _ := hooks[event].([]any)
+	out := make([]map[string]any, 0, len(raw))
+	for _, v := range raw {
+		h, ok := v.(map[string]any)
+		if !ok {
+			t.Fatalf("%s entry is %T, want object", event, v)
+		}
+		out = append(out, h)
+	}
+	return out
+}
+
+func TestHooksInstallClaudeOnlyMakesNoCursorDir(t *testing.T) {
+	env, _, _ := hooksEnv(t, "/tmp/not-used/nx-station")
+	setTargets(t, env, "claude")
+	if code := Execute(env, []string{"hooks", "install"}); code != ExitOK {
+		t.Fatalf("exit = %d, want %d", code, ExitOK)
+	}
+	if _, err := os.Stat(filepath.Dir(cursorPathOf(env))); !os.IsNotExist(err) {
+		t.Fatalf(".cursor dir stat err = %v, want not-exist", err)
+	}
+}
+
+func TestHooksInstallCursorTargetWritesFailClosedHooks(t *testing.T) {
+	env, out, _ := hooksEnv(t, "/tmp/not-used/nx-station")
+	setTargets(t, env, "claude", "cursor")
+	if code := Execute(env, []string{"hooks", "install"}); code != ExitOK {
+		t.Fatalf("exit = %d, want %d", code, ExitOK)
+	}
+	cp := cursorPathOf(env)
+	if v := readJSON(t, cp)["version"]; v != float64(1) {
+		t.Fatalf("version = %v, want 1", v)
+	}
+	for _, ev := range []string{"beforeSubmitPrompt", "preToolUse"} {
+		list := cursorEventList(t, cp, ev)
+		if len(list) != 1 {
+			t.Fatalf("%s entries = %d, want 1", ev, len(list))
+		}
+		if list[0]["failClosed"] != true || list[0]["command"] != hookBin+" scan" {
+			t.Fatalf("%s entry = %v, want fail-closed scan of %s", ev, list[0], hookBin)
+		}
+	}
+	want := "hooks: installed (" + hookBin + " scan, fail-closed) in " + cp + "\n"
+	if !strings.HasSuffix(out.String(), want) {
+		t.Fatalf("stdout = %q, want suffix %q", out.String(), want)
+	}
+}
+
+func TestHooksInstallCursorKeepsForeignHookAndBacksUp(t *testing.T) {
+	env, _, _ := hooksEnv(t, "/tmp/not-used/nx-station")
+	setTargets(t, env, "claude", "cursor")
+	cp := cursorPathOf(env)
+	if err := os.MkdirAll(filepath.Dir(cp), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const foreign = `{"version": 1, "hooks": {"beforeSubmitPrompt": [{"command": "echo foreign"}]}}` + "\n"
+	if err := os.WriteFile(cp, []byte(foreign), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := Execute(env, []string{"hooks", "install"}); code != ExitOK {
+		t.Fatalf("exit = %d, want %d", code, ExitOK)
+	}
+	if n := len(cursorEventList(t, cp, "beforeSubmitPrompt")); n != 2 {
+		t.Fatalf("beforeSubmitPrompt entries = %d, want foreign plus ours", n)
+	}
+	b := backups(t, cp)
+	if len(b) != 1 {
+		t.Fatalf("backups = %v, want exactly one", b)
+	}
+	if got := readFile(t, b[0]); got != foreign {
+		t.Fatalf("backup bytes differ from original:\n%s", got)
+	}
+}
+
+func TestHooksRemoveCleansCursorEvenWhenTargetOff(t *testing.T) {
+	env, out, _ := hooksEnv(t, "/tmp/not-used/nx-station")
+	setTargets(t, env, "claude", "cursor")
+	if code := Execute(env, []string{"hooks", "install"}); code != ExitOK {
+		t.Fatalf("install exit = %d, want %d", code, ExitOK)
+	}
+	cp := cursorPathOf(env)
+	setTargets(t, env, "claude")
+	out.Reset()
+	if code := Execute(env, []string{"hooks", "remove"}); code != ExitOK {
+		t.Fatalf("remove exit = %d, want %d", code, ExitOK)
+	}
+	if _, ok := readJSON(t, cp)["hooks"]; ok {
+		t.Fatalf("cursor hooks left after remove:\n%s", readFile(t, cp))
+	}
+	if v := readJSON(t, cp)["version"]; v != float64(1) {
+		t.Fatalf("version = %v after remove, want 1", v)
+	}
+	want := "hooks: removed from " + filepath.Join(env.Home, ".claude", "settings.json") + "\n" +
+		"hooks: removed from " + cp + "\n"
+	if out.String() != want {
+		t.Fatalf("stdout = %q, want %q", out.String(), want)
+	}
+}
+
+func TestHooksRemoveDoesNotCreateCursorFile(t *testing.T) {
+	env, out, _ := hooksEnv(t, "/tmp/not-used/nx-station")
+	setTargets(t, env, "claude", "cursor")
+	if code := Execute(env, []string{"hooks", "remove"}); code != ExitOK {
+		t.Fatalf("exit = %d, want %d", code, ExitOK)
+	}
+	if _, err := os.Stat(filepath.Dir(cursorPathOf(env))); !os.IsNotExist(err) {
+		t.Fatalf(".cursor dir stat err = %v, want not-exist", err)
+	}
+	if strings.Contains(out.String(), cursorPathOf(env)) {
+		t.Fatalf("stdout mentions absent cursor file: %q", out.String())
 	}
 }
 

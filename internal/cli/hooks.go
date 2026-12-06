@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/nex-ovia/nx-station/internal/kit"
@@ -73,10 +74,23 @@ func runHooksInstall(app *App) error {
 	}
 	app.Log.Info("hooks install", "path", p, "backup", backup)
 	_, _ = fmt.Fprintf(app.Stdout, "hooks: installed (%s scan) in %s\n", bin, p)
+	if !slices.Contains(app.Cfg.KitTargets(), "cursor") {
+		return nil
+	}
+	cp := cursorHooksPath(app)
+	backup, err = editSettings(cp, func(d map[string]any) map[string]any {
+		return kit.CursorScanHooks(d, bin)
+	})
+	if err != nil {
+		return err
+	}
+	app.Log.Info("hooks install cursor", "path", cp, "backup", backup)
+	_, _ = fmt.Fprintf(app.Stdout, "hooks: installed (%s scan, fail-closed) in %s\n", bin, cp)
 	return nil
 }
 
-// runHooksRemove takes the scan hooks out of the settings file.
+// runHooksRemove takes the scan hooks out of the settings file. It also takes them out
+// of ~/.cursor/hooks.json when that file exists, whatever the targets, and never creates it.
 func runHooksRemove(app *App) error {
 	p := settingsPath(app)
 	backup, err := editSettings(p, kit.RemoveScanHooks)
@@ -85,12 +99,29 @@ func runHooksRemove(app *App) error {
 	}
 	app.Log.Info("hooks remove", "path", p, "backup", backup)
 	_, _ = fmt.Fprintf(app.Stdout, "hooks: removed from %s\n", p)
+	cp := cursorHooksPath(app)
+	if _, err := os.Stat(cp); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	backup, err = editSettings(cp, kit.RemoveCursorScanHooks)
+	if err != nil {
+		return err
+	}
+	app.Log.Info("hooks remove cursor", "path", cp, "backup", backup)
+	_, _ = fmt.Fprintf(app.Stdout, "hooks: removed from %s\n", cp)
 	return nil
 }
 
 // settingsPath is the Claude Code settings file under the App's home.
 func settingsPath(app *App) string {
 	return filepath.Join(app.Home, ".claude", "settings.json")
+}
+
+// cursorHooksPath is the Cursor hooks file under the App's home.
+func cursorHooksPath(app *App) string {
+	return filepath.Join(app.Home, ".cursor", "hooks.json")
 }
 
 // hooksBin is the command the hooks run. It prefers the nx-station on the PATH
