@@ -1,7 +1,7 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "0.2.0 lint fixes"
+phase         = "0.2.0 gosec fixed"
 current_focus = "push dev; PR #6 re-runs checks"
 last_commit   = "f8a98b9 lint: split complex functions / check errors (l10) (2026-12-06)"
 
