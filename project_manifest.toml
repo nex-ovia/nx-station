@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "redesign: T1-T6a done, T6b next"
-current_focus = "T6b tmux/pgrep adapters via haiku. T6a merged (reuses config/target constants)."
+phase         = "redesign: T1-T6b done, T6c next"
+current_focus = "T6c launchd adapter via haiku. T6b merged (coderev 0; real-tmux test on its own socket, live rc session untouched)."
 last_commit   = "bf5bd98 T6a host: pane state parser, rc command and pgrep patterns + tests (2026-12-05)"
 
 [problem]
