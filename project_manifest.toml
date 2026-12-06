@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "redesign: T1-T9a done, T9b next"
-current_focus = "T9b CLI commands via haiku. T9a merged."
+phase         = "redesign: T1-T9b1 done, T9b2 next"
+current_focus = "T9b2 root/device/projects/doctor commands via haiku. T9b1 merged (coderev 0)."
 last_commit   = "2f1535e T9a cli: app wiring, one-line output contract, exit codes 0-3, cobra root + version (2026-12-05)"
 
 [problem]
