@@ -15,7 +15,7 @@ func TestValidName(t *testing.T) {
 		want bool
 	}{
 		{"mini", true}, {"a.b_c-1", true},
-		{"", false}, {"a b", false}, {"a/b", false}, {"x;y", false},
+		{"", false}, {".", false}, {"..", false}, {"a b", false}, {"a/b", false}, {"x;y", false},
 		{strings.Repeat("a", 64), true}, {strings.Repeat("a", 65), false},
 	}
 	for _, c := range cases {

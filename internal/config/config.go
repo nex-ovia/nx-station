@@ -52,9 +52,10 @@ var (
 
 var nameRE = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// ValidName reports whether s matches ^[A-Za-z0-9._-]+$ with length 1..MaxNameLen.
+// ValidName reports whether s matches ^[A-Za-z0-9._-]+$ with length 1..MaxNameLen
+// and is not "." or ".." (names become path elements).
 func ValidName(s string) bool {
-	return len(s) >= 1 && len(s) <= MaxNameLen && nameRE.MatchString(s)
+	return s != "." && s != ".." && len(s) >= 1 && len(s) <= MaxNameLen && nameRE.MatchString(s)
 }
 
 // Expand replaces a leading "~/" (or exact "~") with home.
