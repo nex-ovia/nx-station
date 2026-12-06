@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "0.1.2 preflight fix"
-current_focus = "c17 merged; releasing 0.1.2"
+phase         = "0.1.3 floor fix"
+current_focus = "c18 merged; releasing 0.1.3"
 last_commit   = "ca67b19 cli: advisories warn without failing; errors show found/need (2026-12-06)"
 
 [problem]
