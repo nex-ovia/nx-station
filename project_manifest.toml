@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "redesign: T1-T2 done, T3 next"
-current_focus = "T3 internal/logx via haiku. T2 merged (coderev 0)."
+phase         = "redesign: T1-T3 done, T4 next"
+current_focus = "T4 internal/trust via haiku (opus review required). T3 merged."
 last_commit   = "1a4b7d6 T2 target: resolve root[/repo] to server target + tests (2026-12-05)"
 
 [problem]
