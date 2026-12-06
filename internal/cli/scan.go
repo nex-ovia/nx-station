@@ -61,7 +61,7 @@ func runScan(cmd *cobra.Command, app *App, args []string) error {
 	}
 	for _, f := range findings {
 		app.Log.Info("scan finding", "rule", f.Rule, "line", f.Line)
-		fmt.Fprintf(cmd.ErrOrStderr(), "blocked: %s on line %d\n", f.Rule, f.Line)
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "blocked: %s on line %d\n", f.Rule, f.Line)
 	}
 	if len(findings) > 0 {
 		return CodeError{Code: ExitBlocked, Err: fmt.Errorf("scan: %d finding(s)", len(findings))}
