@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -47,6 +48,22 @@ func TestParseLogfmt(t *testing.T) {
 				t.Errorf("order = %v, want %v", order, tc.order)
 			}
 		})
+	}
+}
+
+func TestTableClipsLongEvent(t *testing.T) {
+	msg := strings.Repeat("a", 60)
+	got := Table([]string{`time=2026-05-01T10:00:00Z level=INFO msg="` + msg + `" server=s1`})
+	rows := strings.Split(strings.TrimRight(got, "\n"), "\n")
+	if len(rows) != 2 {
+		t.Fatalf("got %d rows, want header + 1", len(rows))
+	}
+	want := strings.Repeat("a", 39) + "…"
+	if !strings.Contains(rows[1], want+" ") {
+		t.Errorf("EVENT cell not clipped to 39 chars + …:\n%s", rows[1])
+	}
+	if strings.Contains(rows[1], strings.Repeat("a", 40)) {
+		t.Errorf("EVENT cell kept more than 39 chars:\n%s", rows[1])
 	}
 }
 

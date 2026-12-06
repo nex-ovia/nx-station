@@ -40,6 +40,10 @@ func ParseLogfmt(line string) (map[string]string, []string) {
 	return kv, order
 }
 
+// maxEvent caps the EVENT column at this many runes. Longer msg values are cut to
+// maxEvent-1 runes plus "…" so one long summary line does not widen every row.
+const maxEvent = 40
+
 // Table formats log lines as an aligned table with a header row:
 // TIME, LEVEL, EVENT (msg), SERVER and DETAIL (the remaining k=v pairs).
 // TIME is the local clock; lines with no msg are skipped. The result ends with a newline.
@@ -52,6 +56,9 @@ func Table(lines []string) string {
 		msg := kv["msg"]
 		if msg == "" {
 			continue
+		}
+		if r := []rune(msg); len(r) > maxEvent {
+			msg = string(r[:maxEvent-1]) + "…"
 		}
 		t := kv["time"]
 		if ts, err := time.Parse(time.RFC3339Nano, t); err == nil {
