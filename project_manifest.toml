@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "0.1.3 floor fix"
-current_focus = "c18 merged; releasing 0.1.3"
+phase         = "0.1.4 ux fixes"
+current_focus = "c19a merged"
 last_commit   = "a12296b preflight: claude floor is the 2.1 line; patch versions never warn (2026-12-06)"
 
 [problem]
