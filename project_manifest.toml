@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "kit build: 21 chunks merged"
-current_focus = "next: k9b2 clone existing dev branch, k9c publish"
+phase         = "kit build: 22 chunks merged"
+current_focus = "next: k9c kit publish"
 last_commit   = "c1e5e8f cli: nx-station kit init --repo clones the private kit repo (2026-12-06)"
 
 [problem]
