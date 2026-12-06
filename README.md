@@ -29,6 +29,7 @@ nx-station setup
 
 ```sh
 nx-station list                                                       # servers on this device and their state
+nx-station list --all                                                 # every candidate folder: trusted, state, why
 nx-station root add nexovia ~/code --always-on --project "Nex-ovia"   # add a root folder
 nx-station add nexovia/genome                                         # start a repo server (root/repo)
 nx-station stop nexovia/genome                                        # stop a server

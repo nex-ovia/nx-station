@@ -4,6 +4,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-06
+
+### Added
+
+- `list --all` (`-a`): a table of every candidate server (root and each git repo under it) with trusted, state, PIDs and path, so it is clear why a folder does or does not appear.
+
+### Changed
+
+- `log show` prints an aligned table (time, level, event, server, detail) instead of a diff block of raw log lines. Long events are cut at 40 characters.
+
+### Fixed
+
+- A server with no process now shows `idle`, not `running`. `running` now means a process is up but its state is not captured yet.
+
 ## [0.1.3] - 2026-12-06
 
 ### Changed

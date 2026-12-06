@@ -28,7 +28,7 @@ func TestLogPrintsLinkAndCreatesNothing(t *testing.T) {
 	}
 }
 
-func TestLogShowRendersDiffBlock(t *testing.T) {
+func TestLogShowRendersTable(t *testing.T) {
 	env, out, _ := testEnv(t)
 	path := logFile(env)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -43,8 +43,8 @@ func TestLogShowRendersDiffBlock(t *testing.T) {
 		t.Fatalf("exit = %d, want 0", code)
 	}
 	got := out.String()
-	if !strings.HasPrefix(got, "```diff\n") || !strings.Contains(got, "ERROR") || !strings.Contains(got, "boom") {
-		t.Fatalf("stdout = %q, want a ```diff block with the ERROR line", got)
+	if !strings.HasPrefix(got, "TIME") || !strings.Contains(got, "ERROR") || !strings.Contains(got, "boom") {
+		t.Fatalf("stdout = %q, want a table with a TIME header and the ERROR line", got)
 	}
 	if !strings.HasSuffix(got, "[nx-station.log]("+path+")\n") {
 		t.Fatalf("stdout = %q, want it to end with the log link", got)

@@ -1,6 +1,5 @@
-```diff
-  10:00:00 INFO  run start  args="log show" pid=42
-+ 10:00:01 INFO  started station
-! 10:00:02 WARN  retry scheduled  attempt=2
-- 10:00:03 ERROR connect failed  err="dial tcp: timeout"
-```
+TIME      LEVEL  EVENT            SERVER  DETAIL
+10:00:00  INFO   run start        -       args="log show" pid=42
+10:00:01  INFO   started station  -       -
+10:00:02  WARN   retry scheduled  -       attempt=2
+10:00:03  ERROR  connect failed   -       err="dial tcp: timeout"

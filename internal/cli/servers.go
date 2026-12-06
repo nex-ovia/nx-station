@@ -2,9 +2,10 @@ package cli
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
+	"text/tabwriter"
 
-	"github.com/nex-ovia/nx-station/internal/host"
 	"github.com/nex-ovia/nx-station/internal/station"
 	"github.com/spf13/cobra"
 )
@@ -15,12 +16,14 @@ func init() {
 }
 
 // listCommand builds `list [root]`, which shows the servers that have processes.
+// With --all it also prints a table of every candidate server.
 func listCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "list [root]",
 		Short: "list running Remote Control servers",
 		Args:  cobra.MaximumNArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
+			all, _ := c.Flags().GetBool("all")
 			app, err := get("list", true)
 			if err != nil {
 				return err
@@ -30,10 +33,41 @@ func listCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Comman
 				return err
 			}
 			logRows(app, rows)
+			if all {
+				_, _ = fmt.Fprint(app.Stdout, listTable(rows))
+			}
 			app.Done(summarize(rows))
 			return nil
 		},
 	}
+	cmd.Flags().BoolP("all", "a", false, "show every candidate server and why it is or is not running")
+	return cmd
+}
+
+// listTable builds the `list --all` table: one row per candidate server with its
+// trust, state, PIDs and path, then a line on how to make a folder a candidate.
+func listTable(rows []station.Server) string {
+	var b strings.Builder
+	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "SERVER\tTRUSTED\tSTATE\tPIDS\tPATH")
+	for _, r := range rows {
+		trusted := "no"
+		if r.Trusted {
+			trusted = "yes"
+		}
+		pids := "-"
+		if len(r.PIDs) > 0 {
+			s := make([]string, len(r.PIDs))
+			for i, p := range r.PIDs {
+				s[i] = strconv.Itoa(p)
+			}
+			pids = strings.Join(s, ",")
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.Server, trusted, serverLabel(r), pids, r.Path)
+	}
+	_ = tw.Flush()
+	b.WriteString("only git repos under a root are candidates; trust with: nx-station trust <root>/<repo>\n")
+	return b.String()
 }
 
 // addCommand builds `add <root>[/<repo>]`, which starts one server.
@@ -54,7 +88,7 @@ func addCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command
 			if o.Changed {
 				app.Done("started " + o.Server)
 			} else {
-				app.Done(fmt.Sprintf("already started: %s, state: %s", o.Server, stateLabel(o.State)))
+				app.Done(fmt.Sprintf("already started: %s, state: %s", o.Server, serverLabel(station.Server{State: o.State, PIDs: o.PIDs})))
 			}
 			return nil
 		},
@@ -148,12 +182,16 @@ func firstArg(args []string) string {
 	return args[0]
 }
 
-// stateLabel shows a server state, with "running" standing in for an empty state.
-func stateLabel(s host.State) string {
-	if s == "" {
+// serverLabel shows a row's state: "idle" when no process is up, "running" when a
+// process is up but its state is not captured yet, else the captured state.
+func serverLabel(r station.Server) string {
+	if len(r.PIDs) == 0 {
+		return "idle"
+	}
+	if r.State == "" {
 		return "running"
 	}
-	return string(s)
+	return string(r.State)
 }
 
 // summarize builds the one-line list output: "servers: spec=state, ..." for the
@@ -162,7 +200,7 @@ func summarize(rows []station.Server) string {
 	var parts []string
 	for _, r := range rows {
 		if len(r.PIDs) > 0 {
-			parts = append(parts, r.Spec+"="+stateLabel(r.State))
+			parts = append(parts, r.Spec+"="+serverLabel(r))
 		}
 	}
 	if len(parts) == 0 {
@@ -178,6 +216,6 @@ func logRows(app *App, rows []station.Server) {
 			continue
 		}
 		app.Log.Info("server", "server", r.Server, "path", r.Path,
-			"trusted", r.Trusted, "state", stateLabel(r.State), "pids", r.PIDs)
+			"trusted", r.Trusted, "state", serverLabel(r), "pids", r.PIDs)
 	}
 }
