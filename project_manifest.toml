@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "redesign: T1-T4 done, T5 next"
-current_focus = "T5 internal/preflight via haiku. T4 merged after opus review (backup overwrite, symlink, tmp cleanup, HTML escape fixed; verified on a copy of real ~/.claude.json)."
+phase         = "redesign: T1-T5 done, T6 next"
+current_focus = "T6 internal/host adapters via haiku. T5 merged; all 6 checks pass on the mini (claude 2.1.337, tmux 3.6b, claude.ai login)."
 last_commit   = "de2dca8 T4 trust: stdlib ~/.claude.json trust edit (no jq), exclusive backups, symlink-safe + tests (2026-12-05)"
 
 [problem]
