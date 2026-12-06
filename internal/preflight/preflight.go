@@ -28,11 +28,13 @@ var RCFlags = []string{"--name", "--spawn", "--capacity"}
 type Status int
 
 // Check results: OK passes; Missing, Outdated and Failed each carry a Fix.
+// Advisory passes, but Fix is recommended.
 const (
 	OK Status = iota
 	Missing
 	Outdated
 	Failed
+	Advisory
 )
 
 // Finding is one check result. Fix is a single human-readable command or instruction.
@@ -43,6 +45,28 @@ type Finding struct {
 	Want    string // e.g. ">= 2.1.337"
 	Fix     string
 	BrewPkg string // set only when `brew install <BrewPkg>` fixes it (tmux)
+}
+
+// Blocking reports whether f stops the run: it is neither OK nor Advisory.
+func (f Finding) Blocking() bool {
+	return f.Status != OK && f.Status != Advisory
+}
+
+// Describe returns a one-line summary: "<Name>: found <Found>, need <Want>: <Fix>".
+// ", need <Want>" is omitted when Want is empty. When Found is empty the summary is
+// "<Name>: <Fix>". OK findings return "<Name>: ok <Found>".
+func Describe(f Finding) string {
+	if f.Status == OK {
+		return f.Name + ": ok " + f.Found
+	}
+	if f.Found == "" {
+		return f.Name + ": " + f.Fix
+	}
+	s := f.Name + ": found " + f.Found
+	if f.Want != "" {
+		s += ", need " + f.Want
+	}
+	return s + ": " + f.Fix
 }
 
 // authStatus holds the only fields Check reads from `claude auth status --json`.
@@ -68,10 +92,10 @@ func Check(r Runner, goos string, uid int) []Finding {
 	return append(fs, checkTmux(r), checkLaunchd(r, uid))
 }
 
-// AllOK reports whether every finding is OK.
+// AllOK reports whether no finding is Blocking. Advisory findings do not block.
 func AllOK(fs []Finding) bool {
 	for _, f := range fs {
-		if f.Status != OK {
+		if f.Blocking() {
 			return false
 		}
 	}
@@ -88,8 +112,8 @@ const (
 	Report
 )
 
-// Decide returns None when every finding is OK. It returns PromptBrewInstall when
-// the session is interactive, Homebrew is available, and every non-OK finding has a
+// Decide returns None when no finding is Blocking. It returns PromptBrewInstall when
+// the session is interactive, Homebrew is available, and every Blocking finding has a
 // BrewPkg. Otherwise it returns Report, and the CLI prints the fixes and exits with
 // code 3. Decide never installs Claude Code.
 func Decide(fs []Finding, tty, brewAvailable bool) Action {
@@ -102,10 +126,10 @@ func Decide(fs []Finding, tty, brewAvailable bool) Action {
 	return Report
 }
 
-// allBrewFixable reports whether every non-OK finding names a Homebrew package.
+// allBrewFixable reports whether every Blocking finding names a Homebrew package.
 func allBrewFixable(fs []Finding) bool {
 	for _, f := range fs {
-		if f.Status != OK && f.BrewPkg == "" {
+		if f.Blocking() && f.BrewPkg == "" {
 			return false
 		}
 	}
@@ -131,7 +155,7 @@ func checkClaude(r Runner) (Finding, bool) {
 	}
 	f.Found = v.String()
 	if v.Less(MinClaude) {
-		return fail(f, Outdated, "claude update"), true
+		return fail(f, Advisory, "claude update"), true
 	}
 	return f, true
 }
