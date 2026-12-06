@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "kit build: 16 chunks merged (scan, hooks, index, config, stage, git, install)"
-current_focus = "next: release 0.2.0 on user's word; then k8 status, k9 kit CLI, k10 docs, k11 cursor"
+phase         = "kit build: 18 chunks merged"
+current_focus = "next: k9 kit CLI (status/publish/subscribe/sync/init) + hooks install writes cursor when targeted; release 0.2.0 on user's word"
 last_commit   = "bebf6b3 kit: pull keeps local-only files (.env, bin/, logs) in place (2026-12-06)"
 
 [problem]
