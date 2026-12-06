@@ -143,36 +143,16 @@ func hooksBin(app *App) (string, error) {
 // file's mode. It returns the backup path, or "" when no backup was made. An invalid
 // JSON file is an error and is left untouched.
 func editSettings(path string, f func(map[string]any) map[string]any) (string, error) {
-	raw, err := os.ReadFile(path) // #nosec G304 -- path is the user's ~/.claude/settings.json
-	exists := err == nil
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	raw, settings, exists, err := readSettings(path)
+	if err != nil {
 		return "", err
-	}
-	settings := map[string]any{}
-	if exists {
-		if err := json.Unmarshal(raw, &settings); err != nil {
-			return "", fmt.Errorf("%s is not valid JSON, left untouched: %w", path, err)
-		}
-		if settings == nil {
-			settings = map[string]any{}
-		}
 	}
 	result := f(settings)
 	if reflect.DeepEqual(result, settings) {
 		return "", nil
 	}
-	mode := fs.FileMode(settingsMode)
-	backup := ""
-	if exists {
-		info, err := os.Stat(path)
-		if err != nil {
-			return "", err
-		}
-		mode = info.Mode().Perm()
-		if backup, err = writeBackup(path, raw, time.Now()); err != nil {
-			return "", err
-		}
-	} else if err := os.MkdirAll(filepath.Dir(path), settingsDirMod); err != nil {
+	mode, backup, err := prepareWrite(path, raw, exists)
+	if err != nil {
 		return "", err
 	}
 	out, err := json.MarshalIndent(result, "", "  ")
@@ -180,6 +160,47 @@ func editSettings(path string, f func(map[string]any) map[string]any) (string, e
 		return "", err
 	}
 	return backup, writeAtomic(path, append(out, '\n'), mode)
+}
+
+// readSettings reads the raw bytes and the decoded JSON object at path. A missing file
+// gives an empty object and exists false. An invalid JSON file is an error.
+func readSettings(path string) (raw []byte, settings map[string]any, exists bool, err error) {
+	raw, err = os.ReadFile(path) // #nosec G304 -- path is the user's ~/.claude/settings.json
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, false, err
+	}
+	settings = map[string]any{}
+	if err != nil {
+		return raw, settings, false, nil
+	}
+	if err := json.Unmarshal(raw, &settings); err != nil {
+		return nil, nil, false, fmt.Errorf("%s is not valid JSON, left untouched: %w", path, err)
+	}
+	if settings == nil {
+		settings = map[string]any{}
+	}
+	return raw, settings, true, nil
+}
+
+// prepareWrite gets ready to replace the settings file at path. An existing file is
+// backed up and its mode is kept. A new file gets its directory created and settingsMode.
+// It returns the mode to write with and the backup path, or "" when there is none.
+func prepareWrite(path string, raw []byte, exists bool) (fs.FileMode, string, error) {
+	if !exists {
+		if err := os.MkdirAll(filepath.Dir(path), settingsDirMod); err != nil {
+			return 0, "", err
+		}
+		return settingsMode, "", nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0, "", err
+	}
+	backup, err := writeBackup(path, raw, time.Now())
+	if err != nil {
+		return 0, "", err
+	}
+	return info.Mode().Perm(), backup, nil
 }
 
 // writeBackup copies raw to path+".bak-<stamp>" with mode 0600. It never overwrites:
