@@ -35,7 +35,7 @@ func logCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command
 	return cmd
 }
 
-// logShowCommand builds `log show [n]`, which prints the last n log lines as a diff block.
+// logShowCommand builds `log show [n]`, which prints the last n log lines as an aligned table.
 func logShowCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command {
 	return &cobra.Command{
 		Use:   "show [n]",
@@ -79,7 +79,7 @@ func showLog(app *App, n int) error {
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprint(app.Stdout, logx.Render(lines))
+	_, _ = fmt.Fprint(app.Stdout, logx.Table(lines))
 	_, _ = fmt.Fprintln(app.Stdout, "[nx-station.log]("+path+")")
 	return nil
 }

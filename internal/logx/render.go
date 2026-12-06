@@ -3,6 +3,7 @@ package logx
 import (
 	"fmt"
 	"strings"
+	"text/tabwriter"
 	"time"
 )
 
@@ -39,65 +40,51 @@ func ParseLogfmt(line string) (map[string]string, []string) {
 	return kv, order
 }
 
-// Pretty formats one log line as "<mark> HH:MM:SS LEVEL msg  k=v ...".
-// The mark is "-" for ERROR, "!" for WARN, "+" for an INFO whose msg starts with
-// started, stopped or trusted, and " " otherwise. The time, level, msg, run, cmd
-// and device keys are dropped from the trailing k=v list; values containing a
-// space or "=" are quoted.
-func Pretty(line string) string {
-	kv, order := ParseLogfmt(line)
-	t := kv["time"]
-	if ts, err := time.Parse(time.RFC3339Nano, t); err == nil {
-		t = ts.Format(time.TimeOnly)
+// Table formats log lines as an aligned table with a header row:
+// TIME, LEVEL, EVENT (msg), SERVER and DETAIL (the remaining k=v pairs).
+// TIME is the local clock; lines with no msg are skipped. The result ends with a newline.
+func Table(lines []string) string {
+	var b strings.Builder
+	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "TIME\tLEVEL\tEVENT\tSERVER\tDETAIL")
+	for _, l := range lines {
+		kv, order := ParseLogfmt(l)
+		msg := kv["msg"]
+		if msg == "" {
+			continue
+		}
+		t := kv["time"]
+		if ts, err := time.Parse(time.RFC3339Nano, t); err == nil {
+			t = ts.Local().Format(time.TimeOnly)
+		}
+		server := kv["server"]
+		if server == "" {
+			server = "-"
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", t, kv["level"], msg, server, detail(kv, order))
 	}
-	lvl, msg := kv["level"], kv["msg"]
-	out := fmt.Sprintf("%s %s %-5s %s", markFor(lvl, msg), t, lvl, msg)
-	if extra := extraFields(kv, order); len(extra) > 0 {
-		out += "  " + strings.Join(extra, " ")
-	}
-	return out
+	_ = tw.Flush()
+	return b.String()
 }
 
-// markFor returns the one-character mark for a level and message (see Pretty).
-func markFor(lvl, msg string) string {
-	switch {
-	case lvl == "ERROR":
-		return "-"
-	case lvl == "WARN":
-		return "!"
-	case lvl == "INFO" && (strings.HasPrefix(msg, "started") || strings.HasPrefix(msg, "stopped") || strings.HasPrefix(msg, "trusted")):
-		return "+"
-	}
-	return " "
-}
-
-// extraFields returns the k=v pairs of kv in key order, skipping the keys Pretty
-// already shows, with values containing a space or "=" quoted.
-func extraFields(kv map[string]string, order []string) []string {
-	var extra []string
+// detail joins the k=v pairs of kv in key order, skipping the keys Table shows
+// elsewhere and quoting values that contain a space or "=". It returns "-" when
+// no pairs remain.
+func detail(kv map[string]string, order []string) string {
+	var parts []string
 	for _, k := range order {
 		switch k {
-		case "time", "level", "msg", "run", "cmd", "device":
-		default:
-			v := kv[k]
-			if strings.ContainsAny(v, " =") {
-				v = `"` + v + `"`
-			}
-			extra = append(extra, k+"="+v)
+		case "time", "level", "msg", "run", "cmd", "device", "server":
+			continue
 		}
+		v := kv[k]
+		if strings.ContainsAny(v, " =") {
+			v = `"` + v + `"`
+		}
+		parts = append(parts, k+"="+v)
 	}
-	return extra
-}
-
-// Render wraps Pretty applied to each line in a ```diff fenced block so chat
-// colours the levels. The result ends with a newline.
-func Render(lines []string) string {
-	var b strings.Builder
-	b.WriteString("```diff\n")
-	for _, l := range lines {
-		b.WriteString(Pretty(l))
-		b.WriteByte('\n')
+	if len(parts) == 0 {
+		return "-"
 	}
-	b.WriteString("```\n")
-	return b.String()
+	return strings.Join(parts, " ")
 }
