@@ -2,7 +2,7 @@
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
 phase         = "kit build: 26 chunks merged"
-current_focus = "next: docs fixups, release 0.2.0 on user's word"
+current_focus = "next: release 0.2.0 on user's word"
 last_commit   = "2a60e95 cli: kit subscribe/unsubscribe (2026-12-06)"
 
 [problem]
