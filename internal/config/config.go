@@ -32,6 +32,14 @@ type Root struct {
 	Project    string `toml:"project,omitempty"`
 }
 
+// Kit is this device's choice of what it shares and receives. Empty means nothing either way.
+type Kit struct {
+	Repo      string   `toml:"repo,omitempty"`      // git URL of the private kit repo (SSH)
+	Publish   []string `toml:"publish,omitempty"`   // item names this device publishes
+	Subscribe []string `toml:"subscribe,omitempty"` // scopes ("personal","work") or item names this device receives
+	Targets   []string `toml:"targets,omitempty"`   // tools to render for: "claude", "cursor"; empty = ["claude"]
+}
+
 // Config is the top-level nx-station configuration.
 type Config struct {
 	SchemaVersion int      `toml:"schema_version"`
@@ -39,6 +47,15 @@ type Config struct {
 	LogDir        string   `toml:"log_dir,omitempty"`
 	Projects      []string `toml:"projects,omitempty"`
 	Roots         []Root   `toml:"root"`
+	Kit           Kit      `toml:"kit,omitempty"`
+}
+
+// KitTargets returns c.Kit.Targets, or ["claude"] when empty.
+func (c Config) KitTargets() []string {
+	if len(c.Kit.Targets) == 0 {
+		return []string{"claude"}
+	}
+	return c.Kit.Targets
 }
 
 var (
@@ -83,6 +100,39 @@ func (c Config) Validate(home string) error {
 		if err := r.validate(home); err != nil {
 			return err
 		}
+	}
+	return c.Kit.validate()
+}
+
+func (k Kit) validate() error {
+	seen := make(map[string]bool, len(k.Targets))
+	for _, t := range k.Targets {
+		if t != "claude" && t != "cursor" {
+			return fmt.Errorf("kit.targets: unknown %q", t)
+		}
+		if seen[t] {
+			return fmt.Errorf("kit.targets: duplicate %q", t)
+		}
+		seen[t] = true
+	}
+	if err := checkNames("kit.publish", k.Publish); err != nil {
+		return err
+	}
+	return checkNames("kit.subscribe", k.Subscribe)
+}
+
+// checkNames rejects entries failing ValidName and duplicate entries; "personal"
+// and "work" are valid names, so scope words need no special case.
+func checkNames(field string, items []string) error {
+	seen := make(map[string]bool, len(items))
+	for _, s := range items {
+		if !ValidName(s) {
+			return fmt.Errorf("%s: %w: %q", field, ErrInvalidName, s)
+		}
+		if seen[s] {
+			return fmt.Errorf("%s: duplicate %q", field, s)
+		}
+		seen[s] = true
 	}
 	return nil
 }
