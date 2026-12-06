@@ -3,7 +3,7 @@ project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
 phase         = "redesign: T1-T15 done; T14 delivery awaiting approval"
 current_focus = "CI fix: go directive 1.22 -> 1.27.4 (CI used go1.22.12; cli test binary aborted: dyld missing LC_UUID on macOS runner). Then T14 step 3."
-last_commit   = "9e7f72a T15b security: gosec 0 and golangci-lint 0 (fixes + 14 reasoned #nosec), README account-security note (2026-12-05)"
+last_commit   = "32be07f build: require Go 1.27.4 (go1.22 test binaries abort on macOS runner: missing LC_UUID) (2026-12-05)"
 
 [problem]
 statement = "Starting Claude Code sessions on my own machines from phone/web needs the Desktop app or a manually started `claude rc`; servers die on network loss, nested repos collide, nothing tracks what runs where."
