@@ -15,7 +15,7 @@ jobs:
   verify:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
 
@@ -35,35 +35,70 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
         with:
           go-version-file: go.mod
           cache: true
 
       - name: Install tmux (integration tests)
-        run: brew install tmux
+        run: |
+          set -euo pipefail
+          brew install tmux
 
       - name: Vet
-        run: go vet ./...
+        run: |
+          set -euo pipefail
+          go vet ./...
 
       - name: Test
-        run: go test -race ./...
+        run: |
+          set -euo pipefail
+          go test -race ./...
 
       - name: Integration test
-        run: go test -tags integration -race ./internal/integration
+        run: |
+          set -euo pipefail
+          go test -tags integration -race ./internal/integration
+
+      - name: Lint
+        uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v8.0.0
+        with:
+          version: v2.15.0
+
+      - name: Govulncheck
+        run: |
+          set -euo pipefail
+          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+      - name: Gosec
+        run: |
+          set -euo pipefail
+          go run github.com/securego/gosec/v2/cmd/gosec@v2.30.0 ./...
+
+      - name: Gitleaks (full history)
+        run: |
+          set -euo pipefail
+          go run github.com/zricethezav/gitleaks/v8@v8.30.1 git --no-banner .
+
+      - name: Actionlint
+        run: |
+          set -euo pipefail
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 
   build:
     needs: verify
     runs-on: macos-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     outputs:
       sha_arm64: ${{ steps.sums.outputs.arm64 }}
       sha_amd64: ${{ steps.sums.outputs.amd64 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
         with:
           go-version-file: go.mod
           cache: true
@@ -84,12 +119,24 @@ jobs:
           done
           (cd dist && shasum -a 256 nx-station_*.tar.gz > checksums.txt)
 
+      - name: Govulncheck built binaries
+        run: |
+          set -euo pipefail
+          for arch in arm64 amd64; do
+            go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -mode=binary "dist/$arch/nx-station"
+          done
+
       - id: sums
         name: Expose archive checksums
         run: |
           set -euo pipefail
           echo "arm64=$(awk '/darwin_arm64\.tar\.gz$/ {print $1}' dist/checksums.txt)" >> "$GITHUB_OUTPUT"
           echo "amd64=$(awk '/darwin_amd64\.tar\.gz$/ {print $1}' dist/checksums.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: 'dist/*.tar.gz'
 
       - name: Create GitHub release
         env:
@@ -114,8 +161,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
+      # TAP_TOKEN: fine-grained PAT, repository nex-ovia/homebrew-tap only, Contents read/write, 1-year expiry.
       - id: gate
         name: Check TAP_TOKEN is set
         env:
@@ -131,7 +179,7 @@ jobs:
 
       - name: Check out nex-ovia/homebrew-tap
         if: steps.gate.outputs.run == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: nex-ovia/homebrew-tap
           token: ${{ secrets.TAP_TOKEN }}
