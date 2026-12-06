@@ -36,7 +36,8 @@ type Env struct {
 	Stdin    io.Reader
 	Stdout   io.Writer
 	Stderr   io.Writer
-	Exec     host.Exec // host.OSExec in production
+	Exec     host.Exec                         // host.OSExec in production
+	LookPath func(name string) (string, error) // exec.LookPath when nil
 	Version  string
 }
 
