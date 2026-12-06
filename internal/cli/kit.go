@@ -29,6 +29,7 @@ func kitCommand(get func(cmd string, logging bool) (*App, error)) *cobra.Command
 	}
 	cmd.AddCommand(kitStatusCommand(get), kitInitCommand(get))
 	cmd.AddCommand(kitPublishCommand(get))
+	cmd.AddCommand(kitSyncCommand(get))
 	return cmd
 }
 
