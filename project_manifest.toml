@@ -3,7 +3,7 @@ project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
 phase         = "redesign: T1-T7a done, T7b next"
 current_focus = "T7b station List/Ensure/Trust via haiku. T7a merged after opus review (servers started outside nx-station are left alone)."
-last_commit   = "d0f968a T6c host: launchd Scheduler adapter, validated XML plist (plutil-lint) + tests (2026-12-05)"
+last_commit   = "e4baeee T7a station: Add/Stop service over ports, typed errors + fake-based tests (2026-12-05)"
 
 [problem]
 statement = "Starting Claude Code sessions on my own machines from phone/web needs the Desktop app or a manually started `claude rc`; servers die on network loss, nested repos collide, nothing tracks what runs where."
