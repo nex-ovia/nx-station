@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "kit build: s1b s3a merged"
-current_focus = "next: hooks wiring (s3b), k5 publish"
+phase         = "kit build: s3b k5a merged"
+current_focus = "next: s3c hooks install cli, k5b git publish"
 last_commit   = "61f085f gitleaks dependency: formula depends_on, doctor advisory, precise scan error (2026-12-06)"
 
 [problem]
