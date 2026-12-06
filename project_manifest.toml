@@ -85,6 +85,7 @@ actionlint  = "0"
 actions     = "4 pinned to verified commit SHAs"
 
 [git]
+default  = "main (GitHub default branch, protected: required check `test`); dev = integration branch, pushed directly"
 strategy = "worktree-per-task"       # agent-dispatcher creates feat/<id> worktree off dev; merged into dev locally after review
 release  = "main only: dev -> main PR, auto-merge when required check `test` passes; push to main releases the CHANGELOG version"
 
