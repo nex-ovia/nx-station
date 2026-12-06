@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "redesign: T1-T12 code done, T13 docs next"
-current_focus = "T13 README/CHANGELOG/architecture via haiku. T11+T12 merged (actionlint clean, formula renders, ruby -c OK)."
+phase         = "redesign: T1-T13 done; T14 delivery awaiting approval"
+current_focus = "T14 delivery: needs user go-ahead for GitHub publish steps; Homebrew link error (root-owned /opt/homebrew/opt/tailscale) still blocks local brew install."
 last_commit   = "2966569 T11 ci/release: macOS CI (race + integration + golangci), main-only tagged release, prebuilt darwin tarballs, tap formula render via TAP_TOKEN (2026-12-05)"
 
 [problem]
@@ -18,6 +18,12 @@ review          = ["coderev"]
 aireview        = ["opus"]
 delivery_review = "human"
 
+[execution]
+# Tasks with no unmet depends_on run in parallel (one worktree each, up to `parallel`).
+# Tasks that depend on each other share a `thread` and run in order in that thread.
+parallel = 4
+rule     = "dispatch every task whose depends_on are all merged; never serialize independent threads"
+
 [git]
 strategy = "worktree-per-task"       # agent-dispatcher creates feat/<id> worktree off dev; merged into dev locally after review
 release  = "main only (dev -> main PR, tag on main)"
@@ -25,84 +31,112 @@ release  = "main only (dev -> main PR, tag on main)"
 # no task, no worker. done = gates the dispatcher + reviews must pass.
 [[tasks]]
 id = "T1"
+thread = "core"
+depends_on = []
 do = "internal/config: types, Validate, Expand, FindRoot, Load (schema migration), Save (atomic) + tests"
 worker = "sonnet"                    # ran before the haiku rule; kept, pending review
 done = ["go vet + go test -race ./internal/config pass", "coderev clean", "opus review"]
 
 [[tasks]]
 id = "T2"
+thread = "core"
+depends_on = ["T1"]
 do = "internal/target: Resolve(cfg, 'root[/repo]') -> Target{Server, Path, Window, Spawn} + table tests"
 worker = "haiku"
 done = ["tests pass", "coderev clean"]
 
 [[tasks]]
 id = "T3"
+thread = "logx"
+depends_on = []
 do = "internal/logx: slog logfmt setup, size rotation, `log show` diff renderer + golden test"
 worker = "haiku"
 done = ["tests pass", "coderev clean"]
 
 [[tasks]]
 id = "T4"
+thread = "trust"
+depends_on = []
 do = "internal/trust: set hasTrustDialogAccepted for one path via encoding/json, backup, shrink guard + temp-file tests"
 worker = "haiku"
 done = ["tests pass", "coderev clean", "opus review (touches ~/.claude.json)"]
 
 [[tasks]]
 id = "T5"
+thread = "preflight"
+depends_on = []
 do = "internal/preflight: version parse/compare, rc flag probe, login check, fix/prompt decision + tests"
 worker = "haiku"
 done = ["tests pass", "coderev clean"]
 
 [[tasks]]
 id = "T6"
+thread = "core"
+depends_on = ["T1", "T2"]
 do = "internal/host, split: T6a pure (PaneState, RCCommand, pgrep patterns), T6b tmux+pgrep adapters + Clock, T6c launchd adapter + plist"
 worker = "haiku"
 done = ["tests pass", "coderev clean"]
 
 [[tasks]]
 id = "T7"
+thread = "core"
+depends_on = ["T1", "T2", "T4", "T6"]
 do = "internal/station: Service Add/Stop/List/Ensure/Trust over ports, typed errors + fake-based tests"
 worker = "haiku"
 done = ["tests pass", "coderev clean", "opus review"]
 
 [[tasks]]
 id = "T8"
+thread = "skill"
+depends_on = []
 do = "internal/skill: embedded SKILL.md + Install(home)"
 worker = "haiku"
 done = ["tests pass"]
 
 [[tasks]]
 id = "T9"
+thread = "cli"
+depends_on = ["T3", "T5", "T7", "T8"]
 do = "cmd/nx-station: cobra commands wiring, exit codes 0/1/2/3, version cmd; delete prototype main.go"
 worker = "haiku"
 done = ["go build ./... && go test ./... pass", "coderev clean"]
 
 [[tasks]]
 id = "T10"
+thread = "cli"
+depends_on = ["T7"]
 do = "integration tests: real tmux + stub claude replaying testdata/rc-screens, temp HOME"
 worker = "haiku"
 done = ["go test -tags integration ./... pass on macOS"]
 
 [[tasks]]
 id = "T11"
+thread = "release"
+depends_on = ["T9"]
 do = "CI (vet, test -race, golangci-lint) + release workflow: refuse tag not on origin/main, darwin arm64/amd64 tarballs, checksums, GH release, bump tap via TAP_TOKEN"
 worker = "haiku"
 done = ["actionlint clean", "opus review"]
 
 [[tasks]]
 id = "T12"
+thread = "release"
+depends_on = ["T11"]
 do = "Formula from PREBUILT release tarballs per arch (on_arm/on_intel url+sha256); no go dependency; depends_on tmux. Rendered by packaging/render-formula.sh in release.yml (T11)."
 worker = "haiku"
 done = ["brew audit --strict --new pass", "brew install from local tap + brew test pass"]
 
 [[tasks]]
 id = "T13"
+thread = "docs"
+depends_on = ["T9"]
 do = "README <=40 lines (purpose, install, commands, deps + support table), CHANGELOG.md, docs/architecture.md (one diagram)"
 worker = "haiku"
 done = ["human review"]
 
 [[tasks]]
 id = "T14"
+thread = "delivery"
+depends_on = ["T10", "T11", "T12", "T13"]
 do = "Delivery: dev->main PR, tag v0.1.0 on main, brew install on mini, migrate rc-enroll config/launchd/skill, phone+web e2e"
 worker = "human + opus"
 done = ["delivery_review = human sign-off"]
