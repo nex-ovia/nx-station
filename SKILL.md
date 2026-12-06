@@ -1,0 +1,30 @@
+---
+name: nx-station
+description: Manage Claude Code Remote Control servers on this device by named roots (folders), e.g. mini-nexovia or mini-nexovia/genome, so phone and web can start sessions there. Use for "list servers", "start/add <root>/<repo>", "stop <root>/<repo>", "add a root", "rename this device", "show the rc log".
+argument-hint: list | projects | root list | root add <name> <path> [--capacity N] [--max N] [--always-on] | root set <name> ... | root rm <name> | add|stop|trust <root>[/<repo>] | device <name> | log | log show [lines]
+allowed-tools: Bash(nx-station:*)
+---
+
+Run exactly one `nx-station` command built from the user's request ($ARGUMENTS; none means `list`):
+
+- `nx-station list [root]`: servers on this device and their state
+- `nx-station root list` / `root add <name> <path> [--capacity N] [--max N] [--always-on]` / `root set <name> [--path P] [--capacity N] [--max N] [--always-on=true|false]` / `root rm <name>`
+- `nx-station add <root>[/<repo>]`, `stop <root>[/<repo>]`, `trust <root>[/<repo>]`
+- `nx-station projects` shows the user's claude.ai Projects that have no root yet, each with a suggested `root add` (name = Project slug, folder guessed). `nx-station projects "A, B, C"` saves the Project list.
+- `nx-station device <name>`: rename this device (server names become `<device>-<root>[/<repo>]`)
+- `nx-station log`: prints only a link to the log file
+- `nx-station log show [lines]`: last events (default 20, max 500) as a coloured ```diff block plus the link
+
+Output: every command except `log show` prints ONE line ending in a log link. Reply with that line only, as plain text (not in a code block) so the link stays clickable. For `log show`, reply with its output exactly as printed. Run `log show` yourself only when the user asks for log detail or a line is an error you cannot act on.
+
+Setting up roots or a new device (setup's questions need a terminal, so in a session do this instead):
+1. Run `nx-station projects`. If it reports 0 Projects, ask the user for their claude.ai Project names (claude.ai > Projects) and save them with `nx-station projects "..."`.
+2. Present each suggestion and ask the user which to add, and for each: root name (recommend the suggested Project slug), folder, `--capacity`, `--max`, always-on. Never add a root the user did not confirm.
+3. Run `nx-station root add <name> <folder> ... --project "<Project>"` per confirmed root.
+
+Rules:
+- Names (roots, repos, device) are letters, digits, `.`, `_`, `-` only. Never pass other flags or shell characters.
+- Always-on roots are kept up by launchd. Never stop a root from a session running under that root's server: it ends that session.
+- State words: only "started ..." or "=connected" means live; "running", "starting", "NEEDS TRUST", "exited" are not.
+- If add says "is not trusted": run `trust <target>` only if the user asked to start that target in this conversation, then add again. Never send keys to tmux or edit ~/.claude.json any other way.
+- `max_servers` limits repo servers per root; if add refuses for that reason, tell the user which to stop.
