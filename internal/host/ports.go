@@ -35,6 +35,16 @@ type Clock interface {
 	Sleep(d time.Duration)
 }
 
+// Scheduler installs and removes the background job that keeps Remote
+// Control servers running.
+type Scheduler interface {
+	// Install writes the job's definition and (re)loads it.
+	Install(job Job) error
+	// Uninstall unloads the job named label and removes its definition.
+	// A job that is not loaded or has no definition is not an error.
+	Uninstall(label string) error
+}
+
 // Exec runs a program and returns its trimmed combined output.
 type Exec func(name string, args ...string) (string, error)
 
