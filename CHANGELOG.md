@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed
+
+- launchd job PATH now starts with the folder of the `claude` found at setup (e.g. `~/.local/bin` for the native installer), so `ensure` no longer picks up an older `claude` from Homebrew and fails preflight.
+
 ## [0.1.0] - 2026-12-05
 
 ### Added
