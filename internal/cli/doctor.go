@@ -82,9 +82,9 @@ func brewAvailable(app *App) bool {
 // the question to stdout and reads one line from stdin. Only "y" or "yes" in any
 // case means yes; a read error counts as no.
 func confirmBrew(app *App, fs []preflight.Finding) bool {
-	fmt.Fprintf(app.Stdout, "Install %s with Homebrew? [y/N] ", strings.Join(brewPkgs(fs), " "))
+	_, _ = fmt.Fprintf(app.Stdout, "Install %s with Homebrew? [y/N] ", strings.Join(brewPkgs(fs), " "))
 	line, _ := bufio.NewReader(app.Stdin).ReadString('\n')
-	fmt.Fprintln(app.Stdout)
+	_, _ = fmt.Fprintln(app.Stdout)
 	ans := strings.ToLower(strings.TrimSpace(line))
 	return ans == "y" || ans == "yes"
 }

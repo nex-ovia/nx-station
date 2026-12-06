@@ -36,5 +36,6 @@ nx-station log show                                                   # last 20 
 ## Not supported
 
 Linux/Windows, Claude Code API-key auth, agents other than Claude Code.
+Security: any session started from your claude.ai account runs here with your user's permissions — protect the account with 2FA.
 
 [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md) · Apache-2.0

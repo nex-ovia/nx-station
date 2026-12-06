@@ -149,7 +149,7 @@ func Risks(dir string) []Risk {
 	var out []Risk
 	for _, f := range []string{"settings.json", "settings.local.json"} {
 		name := ".claude/" + f
-		b, err := os.ReadFile(filepath.Join(dir, ".claude", f))
+		b, err := os.ReadFile(filepath.Join(dir, ".claude", f)) // #nosec G304 -- path is dir/.claude/<fixed settings name>, dir from the user's home, not user input
 		if err != nil {
 			continue
 		}
@@ -221,12 +221,12 @@ func encode(v any, indent bool) ([]byte, error) {
 
 // createExclusive writes data to a new file (mode 0600); it fails if name exists.
 func createExclusive(name string, data []byte) error {
-	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- name is a settings path built from the user's home, not user input
 	if err != nil {
 		return err
 	}
 	if _, err := f.Write(data); err != nil {
-		f.Close()
+		_ = f.Close() // already failing; the write error is the one to report
 		return err
 	}
 	return f.Close()
@@ -239,7 +239,7 @@ func replaceAtomic(path string, data []byte) error {
 		return err
 	}
 	tmp := path + ".tmp"
-	err = os.WriteFile(tmp, data, fi.Mode().Perm())
+	err = os.WriteFile(tmp, data, fi.Mode().Perm()) // #nosec G703 -- path is the user's settings file under home; tmp is path + ".tmp", not user input
 	if err == nil {
 		err = os.Chmod(tmp, fi.Mode().Perm()) // WriteFile's mode is subject to umask
 	}
@@ -247,7 +247,7 @@ func replaceAtomic(path string, data []byte) error {
 		err = os.Rename(tmp, path)
 	}
 	if err != nil {
-		os.Remove(tmp)
+		_ = os.Remove(tmp) // best-effort cleanup of the temp file
 	}
 	return err
 }

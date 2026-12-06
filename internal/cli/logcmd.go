@@ -79,7 +79,7 @@ func showLog(app *App, n int) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(app.Stdout, logx.Render(lines))
-	fmt.Fprintln(app.Stdout, "[nx-station.log]("+path+")")
+	_, _ = fmt.Fprint(app.Stdout, logx.Render(lines))
+	_, _ = fmt.Fprintln(app.Stdout, "[nx-station.log]("+path+")")
 	return nil
 }

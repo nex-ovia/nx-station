@@ -49,7 +49,7 @@ func Execute(env Env, args []string) int {
 		report(env, l.app, err)
 	}
 	if l.app != nil {
-		l.app.Log.Close()
+		_ = l.app.Log.Close() // exit path: nothing useful to do if the log will not close
 	}
 	return Code(err)
 }
@@ -80,7 +80,7 @@ func report(env Env, a *App, err error) {
 	if link != "" {
 		line += "  " + link
 	}
-	fmt.Fprintln(env.Stderr, line)
+	_, _ = fmt.Fprintln(env.Stderr, line)
 }
 
 func init() {
@@ -95,7 +95,7 @@ func versionCommand(_ func(cmd string, logging bool) (*App, error)) *cobra.Comma
 		Short: "print the nx-station version",
 		Args:  cobra.NoArgs,
 		Run: func(cmd *cobra.Command, _ []string) {
-			fmt.Fprintln(cmd.OutOrStdout(), "nx-station "+cmd.Root().Version)
+			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "nx-station "+cmd.Root().Version)
 		},
 	}
 }

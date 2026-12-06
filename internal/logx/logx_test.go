@@ -49,7 +49,7 @@ func TestOpenRotatesExistingLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	if _, err := os.Stat(big + ".1"); err != nil {
 		t.Errorf("expected %s.1 after Open: %v", big, err)
 	}

@@ -46,7 +46,7 @@ func Open(dir, runID, cmd, device string) (*Logger, error) {
 		}
 	}
 	path := filepath.Join(dir, FileName)
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600) // #nosec G304 -- path is the nx-station log file under its log dir, not user input
 	if err != nil {
 		return nil, err
 	}
@@ -94,11 +94,11 @@ func Rotate(path string, max int64) error {
 // Tail returns the last n non-blank lines of path, oldest first.
 // ponytail: reads the whole file line by line; fine at MaxSize, use a seek-from-end reader if logs grow.
 func Tail(path string, n int) ([]string, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- path is the nx-station log file under its log dir, not user input
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var ls []string
 	sc := bufio.NewScanner(f)
 	sc.Buffer(nil, int(MaxSize)) // a line can never exceed the rotation size

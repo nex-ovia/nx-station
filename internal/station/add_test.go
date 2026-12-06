@@ -58,7 +58,7 @@ func TestAddErrors(t *testing.T) {
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
-			if tc.want == ErrMaxServers && len(h.term.started) != 0 {
+			if errors.Is(tc.want, ErrMaxServers) && len(h.term.started) != 0 {
 				t.Errorf("started %d windows, want 0", len(h.term.started))
 			}
 		})

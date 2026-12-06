@@ -9,6 +9,7 @@ import "strings"
 // State is the newest status a Remote Control server printed in its terminal.
 type State string
 
+// Server states as printed by a Remote Control server; Starting is the initial state.
 const (
 	Starting   State = "starting"
 	Connected  State = "connected"

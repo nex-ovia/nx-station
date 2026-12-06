@@ -170,5 +170,5 @@ func (a *App) Done(msg string, attrs ...any) {
 	if link := a.Log.Link(); link != "" {
 		line += "  " + link
 	}
-	fmt.Fprintln(a.Stdout, line)
+	_, _ = fmt.Fprintln(a.Stdout, line)
 }

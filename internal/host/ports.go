@@ -51,6 +51,6 @@ type Exec func(name string, args ...string) (string, error)
 // OSExec is the real Exec: it runs the program with os/exec and returns its
 // combined stdout and stderr, trimmed of surrounding whitespace.
 func OSExec(name string, args ...string) (string, error) {
-	out, err := exec.Command(name, args...).CombinedOutput()
+	out, err := exec.Command(name, args...).CombinedOutput() // #nosec G204 -- exec without a shell; name is a fixed program and args are validated by callers
 	return strings.TrimSpace(string(out)), err
 }

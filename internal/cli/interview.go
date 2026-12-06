@@ -34,7 +34,7 @@ func interview(app *App) error {
 		}
 	}
 	if len(missing) > 0 {
-		fmt.Fprintf(w, "No folder found for: %s (add later: nx-station root add <name> <path>)\n", strings.Join(missing, ", "))
+		_, _ = fmt.Fprintf(w, "No folder found for: %s (add later: nx-station root add <name> <path>)\n", strings.Join(missing, ", "))
 	}
 	return app.Save(c)
 }
@@ -61,7 +61,7 @@ func addSuggested(in *bufio.Scanner, w io.Writer, c config.Config, s config.Sugg
 // ask prints q to w, reads one line and returns it trimmed. An empty answer, or
 // input that has ended, returns def.
 func ask(in *bufio.Scanner, w io.Writer, q, def string) string {
-	fmt.Fprint(w, q)
+	_, _ = fmt.Fprint(w, q)
 	if !in.Scan() {
 		return def
 	}

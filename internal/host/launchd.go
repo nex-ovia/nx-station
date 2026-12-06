@@ -120,7 +120,7 @@ func (l Launchd) Install(job Job) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(l.Dir, 0o755); err != nil {
+	if err := os.MkdirAll(l.Dir, 0o755); err != nil { // #nosec G301 -- LaunchAgents dir must be world-readable
 		return err
 	}
 	path := l.plistPath(job.Label)

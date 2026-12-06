@@ -36,7 +36,7 @@ func Install(home string) (changed bool, err error) {
 	if err != nil || same {
 		return false, err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { // #nosec G301 -- skill dir must be world-readable
 		return false, err
 	}
 	if err := writeAtomic(path, []byte(content)); err != nil {
@@ -54,7 +54,7 @@ func Uninstall(home string) error {
 // matches reports whether path already holds exactly Content. A missing file
 // is not a match and not an error.
 func matches(path string) (bool, error) {
-	got, err := os.ReadFile(path)
+	got, err := os.ReadFile(path) // #nosec G304 -- path is the skill file under the user's home, not user input
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -71,13 +71,13 @@ func writeAtomic(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer func() { _ = os.Remove(tmp.Name()) }() // rename below moves it; this cleans up on error
 	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+		_ = tmp.Close() // already failing; the write error is the one to report
 		return err
 	}
 	if err := tmp.Chmod(0o644); err != nil {
-		tmp.Close()
+		_ = tmp.Close() // already failing; the chmod error is the one to report
 		return err
 	}
 	if err := tmp.Close(); err != nil {

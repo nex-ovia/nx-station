@@ -145,17 +145,17 @@ func Save(path string, c Config) error {
 		return err
 	}
 	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) // #nosec G304 -- tmp is the config path + ".tmp" under the nx-station config dir, not user input
 	if err != nil {
 		return err
 	}
 	if err := toml.NewEncoder(f).Encode(c); err != nil {
-		f.Close()
-		os.Remove(tmp)
+		_ = f.Close()      // already failing; the encode error is the one to report
+		_ = os.Remove(tmp) // best-effort cleanup of the partial temp file
 		return err
 	}
 	if err := f.Close(); err != nil {
-		os.Remove(tmp)
+		_ = os.Remove(tmp) // best-effort cleanup of the partial temp file
 		return err
 	}
 	return os.Rename(tmp, path)

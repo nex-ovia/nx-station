@@ -109,18 +109,18 @@ func programPath(app *App) (string, error) {
 // copyExecutable copies src to dst with mode 0755. It writes a temp file beside
 // dst and renames it over dst, so a reader never sees a partial binary.
 func copyExecutable(src, dst string) error {
-	body, err := os.ReadFile(src)
+	body, err := os.ReadFile(src) // #nosec G304 -- src is os.Executable() (this binary), not user input
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil { // #nosec G301 -- ~/.local/bin must be world-readable/executable
 		return err
 	}
 	tmp := dst + ".tmp"
-	if err := os.WriteFile(tmp, body, 0o755); err != nil {
+	if err := os.WriteFile(tmp, body, 0o755); err != nil { // #nosec G703 G306 -- binary must be world-readable/executable; tmp is dst + ".tmp" under ~/.local/bin
 		return err
 	}
-	if err := os.Chmod(tmp, 0o755); err != nil {
+	if err := os.Chmod(tmp, 0o755); err != nil { // #nosec G302 -- binary must be world-readable/executable
 		return err
 	}
 	return os.Rename(tmp, dst)

@@ -27,6 +27,7 @@ var RCFlags = []string{"--name", "--spawn", "--capacity"}
 // Status is the result of one check.
 type Status int
 
+// Check results: OK passes; Missing, Outdated and Failed each carry a Fix.
 const (
 	OK Status = iota
 	Missing
@@ -80,6 +81,7 @@ func AllOK(fs []Finding) bool {
 // Action is what the CLI should do about failures.
 type Action int
 
+// Follow-ups the CLI takes after failed checks: nothing, offer a brew install, or report.
 const (
 	None Action = iota
 	PromptBrewInstall
