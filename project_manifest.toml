@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "kit build: 18 chunks merged"
-current_focus = "next: k9 kit CLI (status/publish/subscribe/sync/init) + hooks install writes cursor when targeted; release 0.2.0 on user's word"
+phase         = "kit build: 20 chunks merged"
+current_focus = "next: k9b kit init, k9c publish, k9d subscribe/sync; release 0.2.0 on user's word"
 last_commit   = "d93e658 kit: fail-closed scan hooks in ~/.cursor/hooks.json (2026-12-06)"
 
 [problem]
