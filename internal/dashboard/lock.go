@@ -23,7 +23,7 @@ const (
 	MinPasscode = 8
 	iterations  = 600_000
 	keyLen      = 32
-	unlockFor   = 15 * time.Minute
+	unlockFor   = 5 * time.Minute // sliding: every request that passes require renews it
 	maxFails    = 5
 	lockout     = 15 * time.Minute
 	cookieName  = "nx"
@@ -92,20 +92,36 @@ func (l *lock) unlock(pass string) (string, error) {
 	return token, nil
 }
 
-func (l *lock) open(r *http.Request) bool {
+func token(r *http.Request) string {
 	c, err := r.Cookie(cookieName)
 	if err != nil {
-		return false
+		return ""
 	}
+	return c.Value
+}
+
+// extend renews the caller's token to now+unlockFor. An expired token is
+// deleted and never revived.
+func (l *lock) extend(r *http.Request) bool {
+	t := token(r)
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return time.Now().Before(l.tokens[c.Value])
+	exp, ok := l.tokens[t]
+	if !ok {
+		return false
+	}
+	if !time.Now().Before(exp) {
+		delete(l.tokens, t)
+		return false
+	}
+	l.tokens[t] = time.Now().Add(unlockFor)
+	return true
 }
 
 // require serves next only to an unlocked browser.
 func (l *lock) require(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !l.open(r) {
+		if !l.extend(r) {
 			http.Error(w, "locked", http.StatusUnauthorized)
 			return
 		}
@@ -124,7 +140,21 @@ func (l *lock) serveUnlock(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, err)
 		return
 	}
-	// No Path: the browser scopes it to <mount>/api/.
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, MaxAge: int(unlockFor.Seconds()), HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+	// No Path: the browser scopes it to <mount>/api/. No MaxAge: a browser-session
+	// cookie, and the server alone decides expiry.
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 	reply(w, map[string]string{"message": "unlocked"}, nil)
+}
+
+func serveTouch(w http.ResponseWriter, _ *http.Request) {
+	reply(w, map[string]string{"message": "ok"}, nil)
+}
+
+// serveLock drops the caller's token and clears the cookie.
+func (l *lock) serveLock(w http.ResponseWriter, r *http.Request) {
+	l.mu.Lock()
+	delete(l.tokens, token(r))
+	l.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+	reply(w, map[string]string{"message": "locked"}, nil)
 }

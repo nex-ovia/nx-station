@@ -49,6 +49,11 @@ type Config struct {
 
 // Handler returns the dashboard with its access checks.
 func Handler(c Config) http.Handler {
+	return serve(c, &lock{path: c.Passcode, tokens: map[string]time.Time{}})
+}
+
+// serve is Handler with the lock supplied, so tests can reach its tokens.
+func serve(c Config, l *lock) http.Handler {
 	mux := http.NewServeMux()
 	for path, f := range map[string][2]string{
 		"GET /{$}":                  {"web/index.html", "text/html; charset=utf-8"},
@@ -61,8 +66,9 @@ func Handler(c Config) http.Handler {
 			_, _ = w.Write(b)
 		})
 	}
-	l := &lock{path: c.Passcode, tokens: map[string]time.Time{}}
 	mux.HandleFunc("POST /api/unlock", l.serveUnlock)
+	mux.HandleFunc("POST /api/touch", l.require(serveTouch))
+	mux.HandleFunc("POST /api/lock", l.require(l.serveLock))
 	mux.HandleFunc("GET /api/sessions", l.require(c.sessions))
 	mux.HandleFunc("GET /api/stations", l.require(c.stations))
 	mux.HandleFunc("POST /api/station", l.require(c.station))
