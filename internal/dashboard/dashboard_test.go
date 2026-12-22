@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -87,6 +88,51 @@ func TestHandler(t *testing.T) {
 		if code, _ := do("GET", p, "", me, host, ""); code != http.StatusOK {
 			t.Errorf("GET %s: %d", p, code)
 		}
+	}
+}
+
+func TestTranscript(t *testing.T) {
+	const id = "aaaaaaaa-0000-4000-8000-000000000001"
+	const me, host, origin = "me@x", "mac.ts.net", "https://mac.ts.net"
+	pass := filepath.Join(t.TempDir(), "p")
+	if err := SavePasscode(pass, "correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	l := &lock{path: pass, tokens: map[string]time.Time{}}
+	h := serve(Config{
+		Passcode: pass, Allow: []string{me}, Hosts: []string{host},
+		History: func(got string) ([]session.Turn, error) {
+			if got != id {
+				return nil, errors.New("unknown session")
+			}
+			return []session.Turn{{Who: "you", Text: "hi"}}, nil
+		},
+	}, l)
+	call := func(method, path, body, cookie string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Host = host
+		r.Header.Set("Tailscale-User-Login", me)
+		r.Header.Set("Origin", origin)
+		r.Header.Set("X-Nx", "1")
+		r.Header.Set("Cookie", cookie)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	path := "/api/transcript?id=" + id
+	if res := call("GET", path, "", ""); res.Code != http.StatusUnauthorized {
+		t.Fatalf("locked transcript: %d", res.Code)
+	}
+	unlock := call("POST", "/api/unlock", `{"passcode":"correct horse"}`, "")
+	if unlock.Code != http.StatusOK {
+		t.Fatalf("unlock: %d", unlock.Code)
+	}
+	cookie := cookieName + "=" + unlock.Result().Cookies()[0].Value
+	if res := call("GET", path, "", cookie); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `{"turns":[{"who":"you","text":"hi"}]}`) {
+		t.Fatalf("transcript: %d %s", res.Code, res.Body.String())
+	}
+	if res := call("GET", "/api/transcript?id=nope", "", cookie); res.Code != http.StatusBadRequest {
+		t.Fatalf("unknown id: %d", res.Code)
 	}
 }
 

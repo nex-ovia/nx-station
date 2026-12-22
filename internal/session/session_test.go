@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,52 @@ func TestListFindAndLive(t *testing.T) {
 	}
 	if got := Filter(all, "DISK free"); len(got) != 1 || got[0].ID != idA {
 		t.Fatalf("Filter = %v", got)
+	}
+}
+
+func TestHistory(t *testing.T) {
+	home := t.TempDir()
+	p := filepath.Join(home, ".claude", "projects", "-w")
+	long := strings.Repeat("é", 2500)
+	write(t, filepath.Join(p, idA+".jsonl"), fmt.Sprintf(`{"type":"user","cwd":"%[1]s","message":{"content":"first prompt"}}
+not json
+{"type":"user","cwd":"%[1]s","isMeta":true,"message":{"content":"meta text"}}
+{"type":"user","cwd":"%[1]s","isSidechain":true,"message":{"content":"side text"}}
+{"type":"user","cwd":"%[1]s","message":{"content":[{"type":"tool_result","content":"tool output"}]}}
+{"type":"user","cwd":"%[1]s","message":{"content":"<command-name>x</command-name>"}}
+{"type":"assistant","cwd":"%[1]s","message":{"content":[{"type":"text","text":"line one\nline two"},{"type":"tool_use","name":"Bash","input":{"command":"echo SECRET_INPUT"}}]}}
+{"type":"user","cwd":"%[1]s","message":{"content":%[2]q}}
+`, home, long))
+	var many strings.Builder
+	for i := 1; i <= 45; i++ {
+		fmt.Fprintf(&many, `{"type":"user","cwd":"%s","message":{"content":"p%02d"}}`+"\n", home, i)
+	}
+	write(t, filepath.Join(p, idB+".jsonl"), many.String())
+
+	ix := &Index{Home: home}
+	got, err := ix.History(idA)
+	want := []Turn{
+		{Who: "you", Text: "first prompt"},
+		{Who: "claude", Text: "line one\nline two"},
+		{Who: "tool", Text: "Bash"},
+		{Who: "you", Text: strings.Repeat("é", 2000)},
+	}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("History = %+v, %v", got, err)
+	}
+	if strings.Contains(fmt.Sprint(got), "SECRET_INPUT") {
+		t.Fatal("tool input leaked")
+	}
+
+	turns, err := ix.History(idB)
+	if err != nil || len(turns) != 40 || turns[0].Text != "p06" || turns[39].Text != "p45" {
+		t.Fatalf("last 40 oldest first: %d turns, %v", len(turns), err)
+	}
+
+	for _, id := range []string{"", "../" + idA, idA[:8], "aaaaaaaa-0000-4000-8000-0000000000ff", "x/../../etc/passwd"} {
+		if _, err := ix.History(id); err == nil {
+			t.Errorf("History(%q) accepted", id)
+		}
 	}
 }
 
