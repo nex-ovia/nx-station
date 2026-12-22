@@ -1,8 +1,8 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "0.2.0 gosec fixed"
-current_focus = "push dev; PR #6 re-runs checks"
+phase         = "0.3.0 release: sessions, resume, dashboard"
+current_focus = "commit on dev, PR dev to main, release, brew upgrade"
 last_commit   = "0edc091 kit: owner-only file modes; justified nosec for paths and exec (2026-12-06)"
 
 [problem]
@@ -422,3 +422,45 @@ do = "public router template + README + docs/architecture.md + CHANGELOG"
 [[planned.kit.chunk]]
 id = "k11"
 do = "cursor target: Cursor already loads ~/.claude/skills and ~/.claude/settings.json hooks (docs.grok.com third-party-hooks, skills). Add native ~/.cursor/hooks.json beforeSubmitPrompt + preToolUse(Shell|Write) -> nx-station scan with failClosed:true; AGENTS.md -> router link per project; commands published as skills (disable-model-invocation: true). Device opt-in: [kit] targets = [\"claude\",\"cursor\"]"
+
+[planned.sessions]
+status  = "built 2026-12-22; released as 0.3.0"
+release = "0.3.0"
+why     = "A session could not be found or continued: nx-station tracks server processes, not sessions. Claude Code already records them locally."
+sources = [
+  "~/.claude/projects/*/<id>.jsonl : ai-title, cwd, bridge-session, last activity (undocumented format: skip what does not parse)",
+  "~/.claude/sessions/<pid>.json   : live sessions (sessionId, cwd, name, status, tmux, pid)",
+]
+commands = [
+  "nx-station sessions [text] : newest first, any folder (not only roots): short id, title, folder, age, live/stopped; default 20, --all",
+  "nx-station resume <id|title> : tmux window in session rc, in the session's cwd, runs claude --resume <id> --remote-control <title>; --local omits remote control; refuses if already live or match is ambiguous",
+  "nx-station attach <id|title> : attach this terminal to that tmux window",
+  "nx-station dashboard : the web page below, kept up by the existing launchd job",
+]
+remote = "tailscale serve on a free port (443, 8443, 8444 are taken) in front of 127.0.0.1; tailnet only, never funnel. ssh and vnc:// links for terminal and screen."
+data   = "Index is read locally. Remote Control goes through Anthropic's bridge (needed for phone view and notifications); --local avoids it. Ask-a-model search sends session titles, folders, dates and first/last prompts to the chosen model: a cloud model receives them, a local one does not."
+out_of_scope = ["native app", "web terminal", "Headscale", "screen-sharing code", "a registry file (Claude's own files are the registry)"]
+
+[planned.sessions.app]
+kind          = "installable web app (PWA): web manifest + icon on the dashboard; Add to Home Screen on iPhone, Android or laptop"
+connect       = "once per device: sign in to Tailscale, open the dashboard URL, install. The Tailscale login is the only credential; a lost device is removed in the Tailscale admin console"
+notifications = "from the Claude app for Remote Control sessions; the web app sends none"
+later         = "native app only if an in-app terminal or screen view is needed"
+layout        = "mockup .tmp/dashboard.html accepted 2026-12-22"
+
+[planned.sessions.dashboard]
+stack    = "Go net/http (stdlib), one embedded HTML page, no new dependency"
+page     = "session list (live first, then newest), type-to-filter, Ask box, Resume (Remote Control or local), attach command, ssh/vnc links"
+search   = "manual: filter on title, folder, prompts. model: [search.models] name = command (list of args) reading the prompt on stdin, e.g. claude -p or ollama run <model>; chosen in a dropdown; returned ids are matched against the index"
+security = [
+  "listen on 127.0.0.1 only; tailnet access only through tailscale serve",
+  "require Tailscale-User-Login to be in an allow list",
+  "check Host and Origin; actions are POST only (CSRF, DNS rebinding)",
+  "resume takes an id present in the index; no free text reaches a shell",
+  "session text is escaped on the page and treated as data in model prompts",
+]
+verify_first = [
+  "claude --resume <id> --remote-control keeps the conversation; note whether claude.ai shows the same or a new session",
+  "it stays up in a detached tmux window",
+]
+tests = ["unit: parse fixtures (good, broken line, no title), live detection, ambiguous match, refuse-if-live", "integration: stub claude + real tmux"]

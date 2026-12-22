@@ -77,3 +77,11 @@ func isMissing(out string) bool {
 func tmuxErr(op string, err error, out string) error {
 	return fmt.Errorf("host: tmux %s: %w: %s", op, err, out)
 }
+
+// SendKey presses one named key (Enter, Down) in window.
+func (t Tmux) SendKey(window, key string) error {
+	if out, err := t.run("send-keys", "-t", t.target(window), key); err != nil {
+		return tmuxErr("send-keys", err, out)
+	}
+	return nil
+}

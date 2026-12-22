@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
+### Added
+
+- `sessions [text]`: lists the Claude Code sessions on this device, from any folder, live ones first.
+- `resume <id|title>`: continues a session in a tmux window with Remote Control (`--local` without it); `attach` connects a terminal to it.
+- `dashboard on|off|serve`: a web page at `https://<device>.<tailnet>/station/` (via `tailscale serve`) to filter, search with a model, and resume. Installable from the browser. Only the allowed Tailscale logins can use it. A passcode (`dashboard passcode`) is required on top of the Tailscale login; the page also lists stations with start and stop.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added
