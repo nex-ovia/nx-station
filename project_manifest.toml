@@ -464,3 +464,14 @@ verify_first = [
   "it stays up in a detached tmux window",
 ]
 tests = ["unit: parse fixtures (good, broken line, no title), live detection, ambiguous match, refuse-if-live", "integration: stub claude + real tmux"]
+
+[planned.dashboard_v2]
+status  = "approved 2026-12-22 (mockup); building with workers via agent-dispatcher"
+release = "0.4.0"
+ui      = "lock screen: logo, passcode, Unlock, nothing else. Unlocked: sessions (search) | one primary action | station switches. nex-ovia colours and logo, system font fallbacks."
+jump    = "Open in Claude is a plain tapped link to https://claude.ai/code/<session_id>: app on phones, web elsewhere. After Resume the page waits for the id, then offers the link."
+chunks  = [
+  "1 idle lock: 5 min sliding expiry on the server, POST api/lock and api/touch",
+  "2 history: GET api/transcript?id= returns the last turns",
+  "3 page: the three panes, brand assets, lock on idle",
+]
