@@ -220,6 +220,7 @@ func serveDashboard(app *App, o *dashboardOpts) error {
 			Hosts:      []string{self.dns, addr},
 			Models:     cmds,
 			List:       index.List,
+			History:    index.History,
 			Resume: func(s session.Session, local bool) (session.Result, error) {
 				app.Log.Info("dashboard resume", "session", s.ID, "local", local)
 				return session.Resume(app.terminal(), time.Sleep, s, local)

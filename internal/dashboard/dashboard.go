@@ -39,6 +39,8 @@ type Config struct {
 	Hosts  []string            // accepted Host headers
 	Models map[string][]string // name to command; the prompt goes to stdin
 	List   func() ([]session.Session, error)
+	// History is the read-only transcript of one listed session.
+	History func(id string) ([]session.Turn, error)
 	// Passcode is the file SavePasscode wrote; without it nothing unlocks.
 	Passcode   string
 	Stations   func() ([]Station, error)
@@ -70,6 +72,7 @@ func serve(c Config, l *lock) http.Handler {
 	mux.HandleFunc("POST /api/touch", l.require(serveTouch))
 	mux.HandleFunc("POST /api/lock", l.require(l.serveLock))
 	mux.HandleFunc("GET /api/sessions", l.require(c.sessions))
+	mux.HandleFunc("GET /api/transcript", l.require(c.transcript))
 	mux.HandleFunc("GET /api/stations", l.require(c.stations))
 	mux.HandleFunc("POST /api/station", l.require(c.station))
 	mux.HandleFunc("POST /api/resume", l.require(c.onSession(func(s session.Session, q request) (session.Result, error) { return c.Resume(s, q.Local) })))
@@ -118,6 +121,11 @@ func (c Config) sessions(w http.ResponseWriter, _ *http.Request) {
 	// "local" first, so the default keeps session text on this machine.
 	sort.Slice(models, func(i, j int) bool { return models[i] == "local" || (models[j] != "local" && models[i] < models[j]) })
 	reply(w, map[string]any{"device": c.Device, "user": c.User, "sessions": all, "models": models}, err)
+}
+
+func (c Config) transcript(w http.ResponseWriter, r *http.Request) {
+	turns, err := c.History(r.URL.Query().Get("id"))
+	reply(w, map[string][]session.Turn{"turns": turns}, err)
 }
 
 type request struct {

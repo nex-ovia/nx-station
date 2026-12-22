@@ -7,10 +7,12 @@ import (
 	"bufio"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -18,7 +20,13 @@ import (
 	"time"
 )
 
-const snippet = 200 // runes kept of the first and last prompt
+const (
+	snippet      = 200  // runes kept of the first and last prompt
+	historyTurns = 40   // turns a history shows, newest last
+	turnRunes    = 2000 // runes kept of one turn's text
+)
+
+var errUnknown = errors.New("unknown session")
 
 var idPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
@@ -57,7 +65,7 @@ type cached struct {
 
 // List returns every session with a prompt, live ones first, then newest.
 func (x *Index) List() ([]Session, error) {
-	paths, err := filepath.Glob(filepath.Join(x.Home, ".claude", "projects", "*", "*.jsonl"))
+	paths, err := x.transcripts()
 	if err != nil {
 		return nil, err
 	}
@@ -169,9 +177,12 @@ func (t *transcript) session() Session {
 	return t.s
 }
 
-// prompt returns the text a person typed, or "" for tool results and
+// prompt returns the text a person typed, clipped to one line.
+func prompt(raw json.RawMessage) string { return clip(promptText(raw)) }
+
+// promptText returns the text a person typed, or "" for tool results and
 // harness-made messages, which start with a tag.
-func prompt(raw json.RawMessage) string {
+func promptText(raw json.RawMessage) string {
 	var text string
 	if json.Unmarshal(raw, &text) != nil {
 		var parts []struct{ Type, Text string }
@@ -188,7 +199,7 @@ func prompt(raw json.RawMessage) string {
 	if strings.HasPrefix(strings.TrimSpace(text), "<") {
 		return ""
 	}
-	return clip(text)
+	return text
 }
 
 func clip(s string) string {
@@ -197,6 +208,123 @@ func clip(s string) string {
 		r = r[:snippet]
 	}
 	return string(r)
+}
+
+// Turn is one message of a session, as the history page shows it.
+type Turn struct {
+	Who  string `json:"who"`  // "you", "claude" or "tool"
+	Text string `json:"text"` // for "tool", the tool name only
+}
+
+// transcripts lists every transcript file under <home>/.claude/projects.
+func (x *Index) transcripts() ([]string, error) {
+	return filepath.Glob(filepath.Join(x.Home, ".claude", "projects", "*", "*.jsonl"))
+}
+
+// History returns the last historyTurns turns of session id, oldest first. The
+// id must match idPattern and be one List returns; its path comes from the same
+// glob List reads, so no path is built from unchecked input.
+func (x *Index) History(id string) ([]Turn, error) {
+	if !idPattern.MatchString(id) {
+		return nil, errUnknown
+	}
+	all, err := x.List()
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(all, func(s Session) bool { return s.ID == id }) {
+		return nil, errUnknown
+	}
+	paths, err := x.transcripts()
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(paths, func(p string) bool { return filepath.Base(p) == id+".jsonl" })
+	if i < 0 {
+		return nil, errUnknown
+	}
+	return readTurns(paths[i])
+}
+
+// readTurns keeps the last historyTurns turns of one transcript.
+func readTurns(path string) ([]Turn, error) {
+	f, err := os.Open(path) // #nosec G304 -- path comes from the glob in transcripts under ~/.claude
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	out := []Turn{}
+	r := bufio.NewReader(f)
+	for {
+		b, readErr := r.ReadBytes('\n')
+		var l line
+		if len(b) > 0 && json.Unmarshal(b, &l) == nil {
+			out = keepTurns(out, turnsOf(l))
+		}
+		if readErr != nil {
+			return out, nil
+		}
+	}
+}
+
+// keepTurns appends add to out, clipping each text, and keeps the last historyTurns.
+func keepTurns(out, add []Turn) []Turn {
+	for _, t := range add {
+		t.Text = clipRunes(strings.TrimSpace(t.Text), turnRunes)
+		if t.Text != "" {
+			out = append(out, t)
+		}
+	}
+	if len(out) > historyTurns {
+		out = out[len(out)-historyTurns:]
+	}
+	return out
+}
+
+// turnsOf returns the turns one transcript line holds, in order. Meta and
+// sidechain lines are left out, as in the list's first prompt.
+func turnsOf(l line) []Turn {
+	if l.Meta || l.Sidechain {
+		return nil
+	}
+	switch l.Type {
+	case "user":
+		if t := promptText(l.Message.Content); t != "" {
+			return []Turn{{Who: "you", Text: t}}
+		}
+	case "assistant":
+		return assistantTurns(l.Message.Content)
+	}
+	return nil
+}
+
+// assistantTurns returns the text and tool_use blocks of an assistant message.
+// A tool's input is never read.
+func assistantTurns(raw json.RawMessage) []Turn {
+	var parts []struct {
+		Type, Text, Name string
+	}
+	if json.Unmarshal(raw, &parts) != nil {
+		return nil
+	}
+	var out []Turn
+	for _, p := range parts {
+		switch p.Type {
+		case "text":
+			out = append(out, Turn{Who: "claude", Text: p.Text})
+		case "tool_use":
+			out = append(out, Turn{Who: "tool", Text: p.Name})
+		}
+	}
+	return out
+}
+
+// clipRunes keeps the first n runes of s, newlines included.
+func clipRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 // Filter keeps the sessions that contain every word of q.
