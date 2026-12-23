@@ -33,6 +33,8 @@ type Job struct {
 	Interval time.Duration     // StartInterval, whole seconds, >= 60s
 	Env      map[string]string // EnvironmentVariables (e.g. PATH, HOME), keys sorted in output
 	LogPath  string            // StandardOutPath and StandardErrorPath
+	// KeepAlive restarts Program whenever it exits, for a long-running job.
+	KeepAlive bool
 }
 
 // Launchd implements Scheduler for the logged-in user's GUI domain.
@@ -54,6 +56,9 @@ func Plist(job Job) ([]byte, error) {
 	writeArray(&b, "ProgramArguments", append([]string{job.Program}, job.Args...))
 	writeEnv(&b, job.Env)
 	b.WriteString("  <key>RunAtLoad</key>\n  <true/>\n")
+	if job.KeepAlive {
+		b.WriteString("  <key>KeepAlive</key>\n  <true/>\n")
+	}
 	fmt.Fprintf(&b, "  <key>StartInterval</key>\n  <integer>%d</integer>\n", int64(job.Interval/time.Second))
 	writeString(&b, "StandardOutPath", job.LogPath)
 	writeString(&b, "StandardErrorPath", job.LogPath)
@@ -128,7 +133,14 @@ func (l Launchd) Install(job Job) error {
 		return err
 	}
 	l.bootout(job.Label)
-	if out, err := l.Exec("launchctl", "bootstrap", l.domain(), path); err != nil {
+	out, err := l.Exec("launchctl", "bootstrap", l.domain(), path)
+	// bootout returns before a running job has gone; bootstrap then fails
+	// with an I/O error until it has.
+	for i := 0; i < 10 && err != nil && strings.Contains(out, "Input/output error"); i++ {
+		time.Sleep(500 * time.Millisecond)
+		out, err = l.Exec("launchctl", "bootstrap", l.domain(), path)
+	}
+	if err != nil {
 		return fmt.Errorf("launchctl bootstrap: %w: %s", err, out)
 	}
 	return nil

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script>if(!location.pathname.endsWith('/'))location.replace(location.pathname+'/')</script>
+<title>nx-station · sessions</title>
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#0a0a0f;--card:#14141c;--line:#262633;--fg:#ececf2;--mut:#9a9aab;--a:#6c63ff;--ok:#00d4aa}
+@media(prefers-color-scheme:light){:root{--bg:#f7f7fb;--card:#fff;--line:#e2e2ec;--fg:#15151c;--mut:#62627a;--ok:#00806a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:56rem;margin:auto;padding:1rem}
+header{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:space-between;align-items:center}
+h1{font-size:1.15rem;margin:0}a{color:var(--a)}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.55rem .75rem}
+button{cursor:pointer}button.p{background:var(--a);border-color:var(--a);color:#fff}
+.bar{display:flex;flex-wrap:wrap;gap:.5rem;margin:.75rem 0}.bar input{flex:1;min-width:12rem}
+ul{list-style:none;padding:0;margin:0}
+li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.8rem;margin:.5rem 0;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+.i{flex:1;min-width:15rem}.t{font-weight:600;overflow-wrap:anywhere}.m{color:var(--mut);font-size:.85rem;overflow-wrap:anywhere}
+.d{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.4rem;border:1px solid var(--mut)}
+.live .d{background:var(--ok);border-color:var(--ok)}
+#msg{color:var(--ok);min-height:1.4em;overflow-wrap:anywhere}
+dialog{max-width:min(40rem,95vw);background:var(--card);color:var(--fg);border:1px solid var(--a);border-radius:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem}
+</style></head><body><main>
+<header><h1 id="h">nx-station</h1><span class="m"><a id="ssh">Terminal (SSH)</a> · <a id="vnc">Screen</a></span></header>
+<p class="m" id="how"></p>
+<div class="bar"><input id="q" type="search" placeholder="Filter by title, folder, prompt…" aria-label="Filter sessions"></div>
+<form class="bar" id="ask"><input id="a" placeholder="Describe the session you want" aria-label="Ask a model"><select id="model" aria-label="Model"></select><button>Ask</button></form>
+<dialog id="trust" aria-label="Approval needed"><pre id="ptext"></pre><form method="dialog" class="bar"><button class="p" value="yes">Trust and continue</button><button value="no" autofocus>Cancel</button></form></dialog>
+<p id="msg" role="status"></p>
+<form class="bar" id="lock" hidden><input id="pass" type="password" autocomplete="current-password" placeholder="Passcode" aria-label="Passcode"><button class="p">Unlock</button></form>
+<div id="app" hidden><details><summary>Stations</summary><ul id="stations"></ul></details>
+<ul id="list"></ul></div>
+</main><script>
+const $=i=>document.getElementById(i),say=t=>$("msg").textContent=t,PAGE=60;
+let all=[],picked=null;
+function links(u){const h=u+"@"+location.hostname;$("ssh").href="ssh://"+h;$("vnc").href="vnc://"+h;$("how").textContent="Terminal and Screen open an SSH or VNC app; phones have none built in. In the app, enter: "+h}
+async function api(path,body){
+ const r=await fetch("api/"+path,body&&{method:"POST",headers:{"Content-Type":"application/json","X-Nx":"1"},body:JSON.stringify(body)});
+ if(r.status===401){show(false);throw Error("Enter your passcode.")}
+ const t=await r.text();let j;try{j=JSON.parse(t)}catch{throw Error(t||r.statusText)}
+ if(!r.ok)throw Error(j.error);return j}
+const age=d=>{const m=(Date.now()-new Date(d))/6e4;return m<2?"now":m<60?Math.round(m)+"m ago":m<1440?Math.round(m/60)+"h ago":Math.round(m/1440)+"d ago"};
+function btn(label,cls,fn){const b=document.createElement("button");b.textContent=label;b.className=cls;b.onclick=fn;return b}
+const el=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text!=null)e.textContent=text;return e};
+async function resume(s,local,b){b.disabled=true;say("Resuming “"+s.title+"”…");
+ try{const r=await api("resume",{id:s.id,local});say(r.message);r.prompt?ask(s,r.prompt):await load()}catch(e){say(e.message)}b.disabled=false;scrollTo(0,0)}
+function ask(s,text){const d=$("trust");$("ptext").textContent=text;d.returnValue="";d.showModal();
+ d.onclose=async()=>{try{say((await api("answer",{id:s.id,yes:d.returnValue==="yes"})).message);await load()}catch(e){say(e.message)}}}
+function draw(){
+ const words=$("q").value.toLowerCase().split(/\s+/).filter(Boolean);
+ let rows=picked?picked.map(id=>all.find(s=>s.id===id)).filter(Boolean):all;
+ rows=rows.filter(s=>words.every(w=>[s.id,s.title,s.dir,s.first,s.last].join(" ").toLowerCase().includes(w)));
+ $("list").replaceChildren(...rows.slice(0,PAGE).map(s=>{
+  const li=el("li",s.live?"live":""),i=el("div","i"),t=el("div","t");t.append(el("span","d"),s.title);
+  i.append(t,el("div","m",`${s.live?"live":"stopped"} · ${s.dir} · ${age(s.updated)} · ${s.id.slice(0,8)}`),el("div","m",s.last||s.first));li.append(i);
+  if(s.bridge){const a=el("a","","Open in Claude");a.href="https://claude.ai/code/"+encodeURIComponent(s.bridge);li.append(a)}
+  if(s.tmux)li.append(btn("Copy attach","",()=>{const c="nx-station attach "+s.id.slice(0,8);navigator.clipboard.writeText(c);say("Copied: "+c)}));
+  else if(!s.live)li.append(btn("Resume","p",e=>resume(s,false,e.target)),btn("Local only","",e=>resume(s,true,e.target)));
+  return li}));
+ if(!rows.length)$("list").append(el("li","m","No sessions match."))}
+function show(open){$("app").hidden=!open;$("lock").hidden=open}
+async function loadStations(){const d=await api("stations");$("stations").replaceChildren(...(d.stations||[]).map(s=>{
+ const li=el("li",s.running?"live":""),i=el("div","i"),t=el("div","t");t.append(el("span","d"),s.spec);i.append(t,el("div","m",s.state+(s.trusted?"":" · not trusted: run nx-station trust "+s.spec)));li.append(i);
+ li.append(btn(s.running?"Stop":"Start",s.running?"":"p",async e=>{if(s.running&&!confirm("Stop "+s.spec+"? Its sessions end."))return;e.target.disabled=true;say("Working…");try{say((await api("station",{spec:s.spec,start:!s.running})).message)}catch(x){say(x.message)}await loadStations()}));return li}))}
+async function load(){const d=await api("sessions");show(true);loadStations().catch(e=>say(e.message));all=d.sessions||[];links(d.user);$("h").textContent="nx-station · "+d.device;
+ if(!$("model").options.length)$("model").append(...d.models.map(m=>new Option(m)));draw()}
+$("q").oninput=()=>{picked=null;say("");draw()};
+$("ask").onsubmit=async e=>{e.preventDefault();const q=$("a").value.trim();if(!q)return;say("Asking "+$("model").value+"…");
+ try{picked=(await api("ask",{q,model:$("model").value})).ids;$("q").value="";draw();say(picked.length?"Best matches first. Type in the filter to clear.":"The model found no match.")}catch(x){say(x.message)}};
+$("lock").onsubmit=async e=>{e.preventDefault();try{await api("unlock",{passcode:$("pass").value});$("pass").value="";say("");await load()}catch(x){say(x.message)}};
+load().catch(e=>say(e.message));
+document.onvisibilitychange=()=>document.hidden||load().catch(e=>say(e.message));
+</script></body></html>

@@ -16,8 +16,11 @@ Run exactly one `nx-station` command built from the user's request ($ARGUMENTS; 
 - `nx-station log`: prints only a link to the log file
 - `nx-station log show [lines]`: last events (default 20, max 500) as a coloured ```diff block plus the link
 - `nx-station version`
+- `nx-station sessions [text]`: Claude Code sessions on this device, live first (`--all` for more than 20)
+- `nx-station resume <id|title>`: continue a session with Remote Control (`--local` without it)
+- `nx-station dashboard on|off`: the web page at `https://<device>.<tailnet>/station/`. `dashboard passcode` needs a terminal: ask the user to run it.
 
-Output: every command except `log show` prints ONE line ending in a log link. Reply with that line only, as plain text (not in a code block) so the link stays clickable. For `log show`, reply with its output exactly as printed. Run `log show` yourself only when the user asks for log detail or a line is an error you cannot act on.
+Output: every command except `log show` and `sessions` prints ONE line ending in a log link. Reply with that line only, as plain text (not in a code block) so the link stays clickable. For `log show` and `sessions`, reply with the output exactly as printed. Run `log show` yourself only when the user asks for log detail or a line is an error you cannot act on.
 
 Exit code 3 means a dependency is missing or outdated, or the config was written by a newer nx-station. Run `nx-station doctor` and relay its fix.
 

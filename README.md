@@ -38,6 +38,21 @@ nx-station doctor                                                     # check ho
 nx-station log show                                                   # last 20 log events
 ```
 
+### Sessions and dashboard
+
+```sh
+nx-station sessions [text]                  # sessions from any folder on this device
+nx-station resume <id|title> [--local]      # continue one in tmux, with Remote Control unless --local
+nx-station attach <id|title>                # attach this terminal to it
+nx-station dashboard on --ollama <model>    # publish https://<device>.<tailnet>/station/
+nx-station dashboard passcode               # required: set what the page asks for
+nx-station dashboard off
+```
+
+The page needs Tailscale with HTTPS enabled. Open it on a signed-in device and use "Add to Home Screen" to install it. Only your Tailscale login is allowed (`--allow` changes that). "Ask" sends session titles, folders, dates and first/last prompts to the chosen model: `local` (Ollama) keeps them on the Mac, `claude` does not. A folder Claude Code has not been told to trust stops at its trust prompt; accept it with `attach`.
+
+The session list comes from Claude Code's own files under `~/.claude`, whose format is not documented and can change.
+
 ### Guard and share
 
 ```sh

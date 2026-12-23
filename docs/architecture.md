@@ -34,6 +34,8 @@ flowchart TD
 | `internal/trust` | set one project's trust flag | reads and rewrites `~/.claude.json`, creates `.bak.<timestamp>` |
 | `internal/config` | config types, validation, load and save | reads and atomically writes `~/.config/nx-station/config.toml` |
 | `internal/logx` | run log setup, rotation at 1 MB, `log show` rendering | appends to `<first always-on root>/_logs/nx-station.log`, else `~/.local/state/nx-station/` |
+| `internal/session` | index Claude Code sessions, resume, answer the trust prompt | reads `~/.claude/projects` and `~/.claude/sessions`; starts tmux windows in session `rc` |
+| `internal/dashboard` | the web page: Tailscale login and passcode checks, list, search, resume, stations | listens on 127.0.0.1; writes `~/.config/nx-station/dashboard.pass`; `dashboard on` installs a launchd job and a `tailscale serve` path |
 
 `internal/target` and `internal/preflight` are pure: no I/O.
 
