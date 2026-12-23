@@ -139,7 +139,7 @@ func TestTranscript(t *testing.T) {
 func TestSVGs(t *testing.T) {
 	const me, host = "me@x", "mac.ts.net"
 	h := Handler(Config{Allow: []string{me}, Hosts: []string{host}})
-	for _, p := range []string{"/symbol.svg", "/wordmark.svg"} {
+	for _, p := range []string{"/symbol.svg", "/wordmark.svg", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png"} {
 		r := httptest.NewRequest("GET", p, nil)
 		r.Host = host
 		r.Header.Set("Tailscale-User-Login", me)

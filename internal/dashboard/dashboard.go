@@ -63,6 +63,9 @@ func serve(c Config, l *lock) http.Handler {
 		"GET /icon.svg":             {"web/icon.svg", "image/svg+xml"},
 		"GET /symbol.svg":           {"web/symbol.svg", "image/svg+xml"},
 		"GET /wordmark.svg":         {"web/wordmark.svg", "image/svg+xml"},
+		"GET /apple-touch-icon.png": {"web/apple-touch-icon.png", "image/png"},
+		"GET /icon-192.png":         {"web/icon-192.png", "image/png"},
+		"GET /icon-512.png":         {"web/icon-512.png", "image/png"},
 	} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
 			b, _ := web.ReadFile(f[0])
