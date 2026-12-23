@@ -5,70 +5,414 @@
 <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
-:root{--bg:#0a0a0f;--card:#14141c;--line:#262633;--fg:#ececf2;--mut:#9a9aab;--a:#6c63ff;--ok:#00d4aa}
-@media(prefers-color-scheme:light){:root{--bg:#f7f7fb;--card:#fff;--line:#e2e2ec;--fg:#15151c;--mut:#62627a;--ok:#00806a}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
-main{max-width:56rem;margin:auto;padding:1rem}
-header{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:space-between;align-items:center}
-h1{font-size:1.15rem;margin:0}a{color:var(--a)}
-input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.55rem .75rem}
-button{cursor:pointer}button.p{background:var(--a);border-color:var(--a);color:#fff}
-.bar{display:flex;flex-wrap:wrap;gap:.5rem;margin:.75rem 0}.bar input{flex:1;min-width:12rem}
-ul{list-style:none;padding:0;margin:0}
-li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.8rem;margin:.5rem 0;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
-.i{flex:1;min-width:15rem}.t{font-weight:600;overflow-wrap:anywhere}.m{color:var(--mut);font-size:.85rem;overflow-wrap:anywhere}
-.d{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.4rem;border:1px solid var(--mut)}
-.live .d{background:var(--ok);border-color:var(--ok)}
-#msg{color:var(--ok);min-height:1.4em;overflow-wrap:anywhere}
-dialog{max-width:min(40rem,95vw);background:var(--card);color:var(--fg);border:1px solid var(--a);border-radius:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem}
-</style></head><body><main>
-<header><h1 id="h">nx-station</h1><span class="m"><a id="ssh">Terminal (SSH)</a> · <a id="vnc">Screen</a></span></header>
-<p class="m" id="how"></p>
-<div class="bar"><input id="q" type="search" placeholder="Filter by title, folder, prompt…" aria-label="Filter sessions"></div>
-<form class="bar" id="ask"><input id="a" placeholder="Describe the session you want" aria-label="Ask a model"><select id="model" aria-label="Model"></select><button>Ask</button></form>
-<dialog id="trust" aria-label="Approval needed"><pre id="ptext"></pre><form method="dialog" class="bar"><button class="p" value="yes">Trust and continue</button><button value="no" autofocus>Cancel</button></form></dialog>
-<p id="msg" role="status"></p>
-<form class="bar" id="lock" hidden><input id="pass" type="password" autocomplete="current-password" placeholder="Passcode" aria-label="Passcode"><button class="p">Unlock</button></form>
-<div id="app" hidden><details><summary>Stations</summary><ul id="stations"></ul></details>
-<ul id="list"></ul></div>
-</main><script>
-const $=i=>document.getElementById(i),say=t=>$("msg").textContent=t,PAGE=60;
-let all=[],picked=null;
-function links(u){const h=u+"@"+location.hostname;$("ssh").href="ssh://"+h;$("vnc").href="vnc://"+h;$("how").textContent="Terminal and Screen open an SSH or VNC app; phones have none built in. In the app, enter: "+h}
-async function api(path,body){
- const r=await fetch("api/"+path,body&&{method:"POST",headers:{"Content-Type":"application/json","X-Nx":"1"},body:JSON.stringify(body)});
- if(r.status===401){show(false);throw Error("Enter your passcode.")}
- const t=await r.text();let j;try{j=JSON.parse(t)}catch{throw Error(t||r.statusText)}
- if(!r.ok)throw Error(j.error);return j}
-const age=d=>{const m=(Date.now()-new Date(d))/6e4;return m<2?"now":m<60?Math.round(m)+"m ago":m<1440?Math.round(m/60)+"h ago":Math.round(m/1440)+"d ago"};
-function btn(label,cls,fn){const b=document.createElement("button");b.textContent=label;b.className=cls;b.onclick=fn;return b}
-const el=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text!=null)e.textContent=text;return e};
-async function resume(s,local,b){b.disabled=true;say("Resuming “"+s.title+"”…");
- try{const r=await api("resume",{id:s.id,local});say(r.message);r.prompt?ask(s,r.prompt):await load()}catch(e){say(e.message)}b.disabled=false;scrollTo(0,0)}
-function ask(s,text){const d=$("trust");$("ptext").textContent=text;d.returnValue="";d.showModal();
- d.onclose=async()=>{try{say((await api("answer",{id:s.id,yes:d.returnValue==="yes"})).message);await load()}catch(e){say(e.message)}}}
-function draw(){
- const words=$("q").value.toLowerCase().split(/\s+/).filter(Boolean);
- let rows=picked?picked.map(id=>all.find(s=>s.id===id)).filter(Boolean):all;
- rows=rows.filter(s=>words.every(w=>[s.id,s.title,s.dir,s.first,s.last].join(" ").toLowerCase().includes(w)));
- $("list").replaceChildren(...rows.slice(0,PAGE).map(s=>{
-  const li=el("li",s.live?"live":""),i=el("div","i"),t=el("div","t");t.append(el("span","d"),s.title);
-  i.append(t,el("div","m",`${s.live?"live":"stopped"} · ${s.dir} · ${age(s.updated)} · ${s.id.slice(0,8)}`),el("div","m",s.last||s.first));li.append(i);
-  if(s.bridge){const a=el("a","","Open in Claude");a.href="https://claude.ai/code/"+encodeURIComponent(s.bridge);li.append(a)}
-  if(s.tmux)li.append(btn("Copy attach","",()=>{const c="nx-station attach "+s.id.slice(0,8);navigator.clipboard.writeText(c);say("Copied: "+c)}));
-  else if(!s.live)li.append(btn("Resume","p",e=>resume(s,false,e.target)),btn("Local only","",e=>resume(s,true,e.target)));
-  return li}));
- if(!rows.length)$("list").append(el("li","m","No sessions match."))}
-function show(open){$("app").hidden=!open;$("lock").hidden=open}
-async function loadStations(){const d=await api("stations");$("stations").replaceChildren(...(d.stations||[]).map(s=>{
- const li=el("li",s.running?"live":""),i=el("div","i"),t=el("div","t");t.append(el("span","d"),s.spec);i.append(t,el("div","m",s.state+(s.trusted?"":" · not trusted: run nx-station trust "+s.spec)));li.append(i);
- li.append(btn(s.running?"Stop":"Start",s.running?"":"p",async e=>{if(s.running&&!confirm("Stop "+s.spec+"? Its sessions end."))return;e.target.disabled=true;say("Working…");try{say((await api("station",{spec:s.spec,start:!s.running})).message)}catch(x){say(x.message)}await loadStations()}));return li}))}
-async function load(){const d=await api("sessions");show(true);loadStations().catch(e=>say(e.message));all=d.sessions||[];links(d.user);$("h").textContent="nx-station · "+d.device;
- if(!$("model").options.length)$("model").append(...d.models.map(m=>new Option(m)));draw()}
-$("q").oninput=()=>{picked=null;say("");draw()};
-$("ask").onsubmit=async e=>{e.preventDefault();const q=$("a").value.trim();if(!q)return;say("Asking "+$("model").value+"…");
- try{picked=(await api("ask",{q,model:$("model").value})).ids;$("q").value="";draw();say(picked.length?"Best matches first. Type in the filter to clear.":"The model found no match.")}catch(x){say(x.message)}};
-$("lock").onsubmit=async e=>{e.preventDefault();try{await api("unlock",{passcode:$("pass").value});$("pass").value="";say("");await load()}catch(x){say(x.message)}};
-load().catch(e=>say(e.message));
-document.onvisibilitychange=()=>document.hidden||load().catch(e=>say(e.message));
+:root{--bg:#0a0a0f;--surface:#111118;--raised:#1a1a24;--border:#2a2a3a;--accent:#7870ff;--accent-2:#00d4aa;--text:#f0f0f5;--muted:#9090a8;color-scheme:dark}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;overflow:hidden;background:var(--bg);color:var(--text);font:14px/1.5 'DM Sans',system-ui,sans-serif}
+h2,h3,p,blockquote,ul{margin:0}
+ul{list-style:none;padding:0}
+h2{font:400 1.7rem/1.2 'DM Serif Display',Georgia,serif;overflow-wrap:anywhere}
+h3{font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:.6rem}
+a{color:var(--accent)}
+button,input,select{font:inherit;color:inherit;background:var(--raised);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem}
+button{cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.btn{display:inline-block;background:var(--accent);border:1px solid var(--accent);color:var(--bg);font-weight:600;padding:.7rem 2.2rem;text-decoration:none;text-align:center}
+.quiet{background:none;border-color:transparent;color:var(--muted)}
+.muted{color:var(--muted)}
+.small{font-size:.8rem}
+.brand{display:flex;align-items:center;gap:.5rem}
+.brand .sym{width:28px;height:28px}
+.brand .word{height:18px;width:auto}
+#msg{margin:0;min-height:1.4em;text-align:center;font-size:.85rem;overflow-wrap:anywhere}
+/* lock screen */
+#lock{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.25rem;padding:1rem}
+#lock .brand{gap:.75rem}
+#lock .sym{width:56px;height:56px}
+#lock .word{height:32px}
+.unlock{display:flex;flex-direction:column;align-items:center;gap:.6rem;width:15rem}
+.unlock input,.unlock .btn{width:100%}
+.unlock input{text-align:center}
+/* app */
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;padding:.6rem 1rem;border-bottom:1px solid var(--border)}
+nav{display:none;grid-template-columns:repeat(3,1fr);gap:.4rem;padding:.4rem;border-bottom:1px solid var(--border)}
+nav button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.panes{flex:1;min-height:0;display:grid;grid-template-columns:17rem minmax(0,1fr) 15rem;grid-template-rows:minmax(0,1fr)}
+.pane{overflow:auto;min-height:0;padding:1rem .75rem}
+#left{background:var(--surface);border-right:1px solid var(--border)}
+#right{background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column}
+#mid{display:flex;flex-direction:column;align-items:center;text-align:center;padding:2rem 1.25rem}
+#appSlot{padding:.4rem 1rem;border-top:1px solid var(--border)}
+.search{display:flex;gap:.4rem;margin-bottom:.6rem}
+.search input{flex:1;min-width:0}
+.row{display:flex;align-items:center;gap:.5rem;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:.5rem .6rem}
+.row:hover{background:var(--raised)}
+.row[aria-current=true]{background:var(--raised);box-shadow:inset 2px 0 var(--accent)}
+#list li{margin:0}
+.rtitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.name{overflow-wrap:anywhere}
+.empty{color:var(--muted);padding:.5rem .6rem}
+.dot{width:8px;height:8px;border-radius:50%;border:1px solid var(--muted);flex:none}
+.dot.live{background:var(--accent-2);border-color:var(--accent-2)}
+#detail{display:flex;flex-direction:column;align-items:center;gap:1rem;width:100%;max-width:44rem}
+.quote{max-width:30rem;color:var(--muted);font-size:.95rem;overflow-wrap:anywhere}
+.meta{font-size:.8rem;overflow-wrap:anywhere}
+details{width:100%;max-width:34rem}
+summary{cursor:pointer;color:var(--muted);text-align:center;list-style:none}
+summary::-webkit-details-marker{display:none}
+.more{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;margin-top:.75rem}
+.history{width:100%;display:grid;gap:.6rem;text-align:left}
+.history .you{background:var(--raised);border-radius:10px;padding:.7rem .9rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.history .claude{white-space:pre-wrap;overflow-wrap:anywhere}
+.tool{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:.78rem;color:var(--muted);border-left:2px solid var(--border);padding-left:.7rem;overflow-wrap:anywhere}
+.station{padding:.55rem .6rem}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+.sw{width:2.4rem;height:1.35rem;border-radius:1rem;padding:0;position:relative;background:var(--border);flex:none}
+.sw::after{content:'';position:absolute;top:2px;left:2px;width:1rem;height:1rem;border-radius:50%;background:var(--text);transition:left .15s}
+.sw[aria-pressed=true]{background:var(--accent-2)}
+.sw[aria-pressed=true]::after{left:1.2rem}
+.links{margin-top:auto;padding:1rem .6rem 0;font-size:.8rem;color:var(--muted)}
+dialog{max-width:min(32rem,94vw);background:var(--surface);color:var(--text);border:1px solid var(--accent);border-radius:10px;padding:1.25rem}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:.8rem/1.5 'JetBrains Mono',ui-monospace,monospace;color:var(--muted)}
+.actions{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:flex-end;margin-top:1rem}
+@media (max-width:799px){
+ nav{display:grid}
+ .panes{grid-template-columns:minmax(0,1fr)}
+ .pane:not(.on){display:none!important}
+ #left,#right{border:0}
+}
+</style></head><body>
+<section id="lock" aria-label="Locked">
+ <div class="brand"><img src="symbol.svg" alt="" class="sym"><img src="wordmark.svg" alt="nexovia" class="word"></div>
+ <form id="unlockForm" class="unlock">
+  <input id="pass" type="password" autocomplete="current-password" placeholder="Passcode" aria-label="Passcode" autofocus required>
+  <button class="btn" type="submit">Unlock</button>
+  <div id="lockSlot"><p id="msg" role="status"></p></div>
+ </form>
+</section>
+<section id="app" aria-label="Sessions" hidden>
+ <header>
+  <div class="brand"><img src="symbol.svg" alt="" class="sym"><img src="wordmark.svg" alt="nexovia" class="word"></div>
+  <button id="lockBtn" class="quiet" type="button">Lock</button>
+ </header>
+ <nav aria-label="Panes"><button type="button" data-pane="left" aria-pressed="true">Sessions</button><button type="button" data-pane="mid" aria-pressed="false">Open</button><button type="button" data-pane="right" aria-pressed="false">Stations</button></nav>
+ <div class="panes">
+  <aside id="left" class="pane on" aria-label="Sessions">
+   <h3>Sessions</h3>
+   <form id="askForm" class="search">
+    <input id="q" type="search" placeholder="Search or describe…" aria-label="Search sessions" autocomplete="off">
+    <select id="model" aria-label="Model" hidden></select>
+   </form>
+   <ul id="list"></ul>
+  </aside>
+  <main id="mid" class="pane">
+   <div id="detail"></div>
+  </main>
+  <aside id="right" class="pane" aria-label="Stations">
+   <h3>Stations</h3>
+   <ul id="stations"></ul>
+   <p class="links"><a id="ssh">Terminal</a> · <a id="vnc">Screen</a></p>
+  </aside>
+ </div>
+ <div id="appSlot"></div>
+</section>
+<dialog id="trust" aria-labelledby="trustTitle">
+ <h3 id="trustTitle">Approval needed</h3>
+ <pre id="ptext"></pre>
+ <form method="dialog" class="actions">
+  <button class="btn" value="yes">Trust and continue</button>
+  <button value="no" autofocus>Cancel</button>
+ </form>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+const PAGE = 60, IDLE = 3e5;
+const fresh = () => ({sessions: [], picked: null, selected: null, shown: null});
+let S = fresh(), unlocked = false, gen = 0, lastActive = Date.now(), lastTouch = 0;
+
+const say = t => { $("msg").textContent = t };
+const fail = e => { if (!e.locked) say(e.message) };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e };
+const btn = (label, cls, fn) => { const b = el("button", cls, label); b.type = "button"; b.onclick = fn; return b };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const age = d => { const m = (Date.now() - new Date(d)) / 6e4; return m < 2 ? "now" : m < 60 ? Math.round(m) + "m ago" : m < 1440 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago" };
+const sig = s => s ? [s.id, s.live, s.bridge, s.tmux].join("|") : "";
+
+// api: GET without a body, POST with one. A 401 locks the page.
+async function api(path, body) {
+  const init = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-Nx": "1"}, body: JSON.stringify(body)};
+  const r = await fetch("api/" + path, init);
+  if (r.status === 401) { lockUI(); throw Object.assign(new Error("locked"), {locked: true}) }
+  const text = await r.text();
+  let j;
+  try { j = JSON.parse(text) } catch { throw new Error(text || r.statusText) }
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+function lockUI() {
+  unlocked = false;
+  gen++;
+  const dlg = $("trust");
+  dlg.onclose = null;
+  if (dlg.open) dlg.close();
+  $("ptext").textContent = "";
+  S = fresh();
+  $("q").value = "";
+  for (const id of ["list", "detail", "stations", "model"]) $(id).replaceChildren();
+  $("model").hidden = true;
+  $("ssh").removeAttribute("href");
+  $("vnc").removeAttribute("href");
+  $("pass").value = "";
+  say("");
+  $("app").hidden = true;
+  $("lock").hidden = false;
+  $("lockSlot").append($("msg"));
+  $("pass").focus();
+}
+
+function lockNow() {
+  if (!unlocked) return;
+  lockUI();
+  api("lock", {}).catch(() => {});
+}
+
+function showApp() {
+  unlocked = true;
+  lastActive = lastTouch = Date.now();
+  $("lock").hidden = true;
+  $("app").hidden = false;
+  $("appSlot").append($("msg"));
+}
+
+$("unlockForm").onsubmit = async e => {
+  e.preventDefault();
+  try { await api("unlock", {passcode: $("pass").value}) } catch (x) { fail(x); $("pass").select(); return }
+  $("pass").value = "";
+  say("");
+  showApp();
+  load().catch(fail);
+};
+$("lockBtn").onclick = lockNow;
+
+function tab(name) {
+  for (const p of document.querySelectorAll(".pane")) p.classList.toggle("on", p.id === name);
+  for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-pressed", String(b.dataset.pane === name));
+}
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => tab(b.dataset.pane);
+
+// Idle lock: any activity renews lastActive; touch the server at most once a minute.
+function active() {
+  if (!checkIdle()) return; // a late tap must not revive an idle page
+  lastActive = Date.now();
+  if (unlocked && lastActive - lastTouch >= 6e4) {
+    lastTouch = lastActive;
+    api("touch", {}).catch(fail);
+  }
+}
+for (const ev of ["pointerdown", "keydown", "touchstart"]) addEventListener(ev, active, {capture: true, passive: true});
+addEventListener("scroll", active, {capture: true, passive: true});
+
+// checkIdle locks if idle for IDLE ms and reports whether the page is still unlocked.
+function checkIdle() {
+  if (unlocked && Date.now() - lastActive >= IDLE) lockNow();
+  return unlocked;
+}
+setInterval(checkIdle, 1e4);
+document.addEventListener("visibilitychange", () => {
+  if (checkIdle() && !document.hidden) load().catch(fail);
+});
+
+async function load() {
+  await Promise.all([refresh(), loadStations()]);
+}
+
+async function refresh() {
+  const g = gen;
+  const d = await api("sessions");
+  if (g !== gen) return;
+  S.sessions = d.sessions || [];
+  const sel = $("model");
+  if (!sel.options.length) sel.append(...(d.models || []).map(m => new Option(m)));
+  sel.hidden = sel.options.length < 2;
+  $("ssh").href = "ssh://" + d.user + "@" + location.hostname;
+  $("vnc").href = "vnc://" + d.user + "@" + location.hostname;
+  if (!S.sessions.some(s => s.id === S.selected)) S.selected = null;
+  drawList();
+  if (sig(S.sessions.find(s => s.id === S.selected)) !== S.shown) renderMid();
+}
+
+function drawList() {
+  let rows;
+  if (S.picked) {
+    rows = S.picked.map(id => S.sessions.find(s => s.id === id)).filter(Boolean);
+  } else {
+    const words = $("q").value.toLowerCase().split(/\s+/).filter(Boolean);
+    rows = S.sessions.filter(s => words.every(w => [s.title, s.dir, s.first, s.last].join(" ").toLowerCase().includes(w)));
+    rows = [...rows.filter(s => s.live), ...rows.filter(s => !s.live)];
+  }
+  rows = rows.slice(0, PAGE);
+  $("list").replaceChildren(...rows.map(rowItem));
+  if (!rows.length) $("list").append(el("li", "empty", "No sessions match."));
+}
+
+function rowItem(s) {
+  const li = el("li"), b = el("button", "row");
+  b.type = "button";
+  b.title = s.live ? "Live" : "Stopped";
+  b.append(el("span", s.live ? "dot live" : "dot"), el("span", "rtitle", s.title));
+  if (s.id === S.selected) b.setAttribute("aria-current", "true");
+  b.onclick = () => select(s.id);
+  li.append(b);
+  return li;
+}
+
+function select(id) {
+  S.selected = id;
+  drawList();
+  renderMid();
+  tab("mid");
+}
+
+function renderMid() {
+  const s = S.sessions.find(x => x.id === S.selected);
+  S.shown = sig(s);
+  const d = $("detail");
+  d.replaceChildren();
+  if (!s) { d.append(el("p", "muted", "Pick a session on the left.")); return }
+  d.append(el("h2", "", s.title));
+  const last = s.last || s.first;
+  if (last) d.append(el("blockquote", "quote", last));
+  if (s.bridge && (s.live || s.tmux)) {
+    const a = el("a", "btn", "Open in Claude");
+    a.href = "https://claude.ai/code/" + encodeURIComponent(s.bridge);
+    a.target = "_blank";
+    a.rel = "noopener";
+    d.append(a);
+  } else if (!s.live) {
+    d.append(btn("Resume", "btn", () => resume(s, false)));
+  } else {
+    d.append(el("p", "muted", "Running in a terminal on the Mac"));
+  }
+  const more = el("details"), body = el("div", "more"), hist = el("div", "history");
+  more.append(el("summary", "", "More"), body);
+  body.append(el("p", "muted meta", `${s.dir} · ${age(s.updated)} · ${s.id.slice(0, 8)}`));
+  body.append(btn("Show history", "", () => showHistory(s, hist)));
+  if (!s.live) body.append(btn("Resume on this Mac only", "", () => resume(s, true)));
+  if (s.tmux) body.append(btn("Copy terminal command", "", () => copy("nx-station attach " + s.id.slice(0, 8))));
+  d.append(more, hist);
+}
+
+async function showHistory(s, box) {
+  const g = gen;
+  try {
+    const r = await api("transcript?id=" + encodeURIComponent(s.id));
+    if (g !== gen) return;
+    box.replaceChildren(...(r.turns || []).map(t =>
+      t.who === "tool" ? el("div", "tool", t.text) : el("p", t.who === "you" ? "you" : "claude", t.text)));
+  } catch (e) { fail(e) }
+}
+
+async function copy(cmd) {
+  try {
+    await navigator.clipboard.writeText(cmd);
+    say("Copied: " + cmd);
+  } catch {
+    say("Could not copy. Run: " + cmd);
+  }
+}
+
+async function resume(s, local) {
+  const g = gen;
+  say("Resuming “" + s.title + "”…");
+  try {
+    const r = await api("resume", {id: s.id, local});
+    if (g !== gen) return;
+    say(r.message);
+    if (r.prompt && !(await trust(s.id, r.prompt))) return;
+    if (g !== gen) return;
+    await refresh();
+    if (!local) poll(s.id);
+  } catch (e) { fail(e) }
+}
+
+// trust shows the approval prompt and resolves with the answer after api/answer.
+function trust(id, text) {
+  const dlg = $("trust");
+  return new Promise(done => {
+    $("ptext").textContent = text;
+    dlg.onclose = async () => {
+      dlg.onclose = null;
+      const yes = dlg.returnValue === "yes";
+      $("ptext").textContent = "";
+      try { say((await api("answer", {id, yes})).message); done(yes) } catch (e) { fail(e); done(false) }
+    };
+    dlg.showModal();
+  });
+}
+
+// poll refreshes the sessions every 2s, at most 15 times, until the session has a bridge and tmux.
+async function poll(id) {
+  const g = gen;
+  for (let i = 0; i < 15 && g === gen; i++) {
+    await sleep(2000);
+    if (g !== gen) return;
+    try {
+      await refresh();
+      const s = S.sessions.find(x => x.id === id);
+      if (s && s.bridge && s.tmux) return;
+    } catch (e) { fail(e); return }
+  }
+}
+
+async function loadStations() {
+  const g = gen;
+  const d = await api("stations");
+  if (g !== gen) return;
+  $("stations").replaceChildren(...(d.stations || []).map(stationItem));
+}
+
+function stationItem(s) {
+  const li = el("li", "station"), row = el("div", "srow"), sw = el("button", "sw");
+  sw.type = "button";
+  sw.setAttribute("aria-pressed", String(s.running));
+  sw.setAttribute("aria-label", s.spec);
+  sw.onclick = () => toggle(s, sw);
+  row.append(el("span", "name", s.spec), sw);
+  li.append(row);
+  if (!s.trusted) li.append(el("p", "muted small", `${s.state} · run: nx-station trust ${s.spec}`));
+  return li;
+}
+
+async function toggle(s, sw) {
+  if (s.running && !confirm(`Stop ${s.spec}? Its sessions end.`)) return;
+  const g = gen;
+  sw.disabled = true;
+  say("Working…");
+  try {
+    const r = await api("station", {spec: s.spec, start: !s.running});
+    if (g !== gen) return;
+    say(r.message);
+    await loadStations();
+  } catch (e) { fail(e); sw.disabled = false }
+}
+
+$("q").oninput = () => { S.picked = null; drawList() };
+$("askForm").onsubmit = async e => {
+  e.preventDefault();
+  const q = $("q").value.trim(), model = $("model").value;
+  if (!q) return;
+  if (!model) { say("No model is set up on this Mac."); return }
+  const g = gen;
+  say("Asking " + model + "…");
+  try {
+    const r = await api("ask", {q, model});
+    if (g !== gen) return;
+    S.picked = r.ids || [];
+    drawList();
+    say(S.picked.length ? "Best matches first. Type to clear." : "The model found no match.");
+  } catch (x) { fail(x) }
+};
 </script></body></html>

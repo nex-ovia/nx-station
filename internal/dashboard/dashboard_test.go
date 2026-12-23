@@ -136,6 +136,21 @@ func TestTranscript(t *testing.T) {
 	}
 }
 
+func TestSVGs(t *testing.T) {
+	const me, host = "me@x", "mac.ts.net"
+	h := Handler(Config{Allow: []string{me}, Hosts: []string{host}})
+	for _, p := range []string{"/symbol.svg", "/wordmark.svg"} {
+		r := httptest.NewRequest("GET", p, nil)
+		r.Host = host
+		r.Header.Set("Tailscale-User-Login", me)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/svg+xml" {
+			t.Errorf("GET %s: %d %s", p, w.Code, w.Header().Get("Content-Type"))
+		}
+	}
+}
+
 func TestLockSlides(t *testing.T) {
 	const me, host, origin = "me@x", "mac.ts.net", "https://mac.ts.net"
 	pass := filepath.Join(t.TempDir(), "p")
