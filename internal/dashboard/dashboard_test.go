@@ -136,7 +136,7 @@ func TestTranscript(t *testing.T) {
 	}
 }
 
-func TestSVGs(t *testing.T) {
+func TestImages(t *testing.T) {
 	const me, host = "me@x", "mac.ts.net"
 	h := Handler(Config{Allow: []string{me}, Hosts: []string{host}})
 	for _, p := range []string{"/symbol.svg", "/wordmark.svg", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png"} {
@@ -145,7 +145,8 @@ func TestSVGs(t *testing.T) {
 		r.Header.Set("Tailscale-User-Login", me)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/svg+xml" {
+		want := map[bool]string{true: "image/png", false: "image/svg+xml"}[strings.HasSuffix(p, ".png")]
+		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != want {
 			t.Errorf("GET %s: %d %s", p, w.Code, w.Header().Get("Content-Type"))
 		}
 	}
