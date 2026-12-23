@@ -1,7 +1,7 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "0.3.0 release: sessions, resume, dashboard"
+phase         = "0.4.0 release: dashboard three panes, idle lock, history"
 current_focus = "commit on dev, PR dev to main, release, brew upgrade"
 last_commit   = "6619a54 sessions, resume and a tailnet dashboard (0.3.0) (2026-12-22)"
 
@@ -466,7 +466,7 @@ verify_first = [
 tests = ["unit: parse fixtures (good, broken line, no title), live detection, ambiguous match, refuse-if-live", "integration: stub claude + real tmux"]
 
 [planned.dashboard_v2]
-status  = "approved 2026-12-22 (mockup); building with workers via agent-dispatcher"
+status  = "built 2026-12-22; released as 0.4.0"
 release = "0.4.0"
 ui      = "lock screen: logo, passcode, Unlock, nothing else. Unlocked: sessions (search) | one primary action | station switches. nex-ovia colours and logo, system font fallbacks."
 jump    = "Open in Claude is a plain tapped link to https://claude.ai/code/<session_id>: app on phones, web elsewhere. After Resume the page waits for the id, then offers the link."
