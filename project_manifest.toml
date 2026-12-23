@@ -1,7 +1,7 @@
 [context]
 project       = "nx-station"
 summary       = "Keeps Claude Code Remote Control servers up per device root (macOS, Claude Code only)."
-phase         = "0.3.0 release: sessions, resume, dashboard"
+phase         = "0.4.0 release: dashboard three panes, idle lock, history"
 current_focus = "commit on dev, PR dev to main, release, brew upgrade"
 last_commit   = "6619a54 sessions, resume and a tailnet dashboard (0.3.0) (2026-12-22)"
 
@@ -464,3 +464,21 @@ verify_first = [
   "it stays up in a detached tmux window",
 ]
 tests = ["unit: parse fixtures (good, broken line, no title), live detection, ambiguous match, refuse-if-live", "integration: stub claude + real tmux"]
+
+[planned.dashboard_v2]
+status  = "built 2026-12-22; released as 0.4.0"
+release = "0.4.0"
+ui      = "lock screen: logo, passcode, Unlock, nothing else. Unlocked: sessions (search) | one primary action | station switches. nex-ovia colours and logo, system font fallbacks."
+jump    = "Open in Claude is a plain tapped link to https://claude.ai/code/<session_id>: app on phones, web elsewhere. After Resume the page waits for the id, then offers the link."
+chunks  = [
+  "1 idle lock: 5 min sliding expiry on the server, POST api/lock and api/touch",
+  "2 history: GET api/transcript?id= returns the last turns",
+  "3 page: the three panes, brand assets, lock on idle",
+]
+
+[planned.workers]
+status  = "approved 2026-12-22; build after dashboard_v2, worker setup on the Mac only"
+release = "0.5.0, after dashboard_v2"
+config  = "~/.config/nx-station/workers.toml, edited on the Mac only: name -> command (pi -p, opencode run). The page picks a worker, it cannot define one."
+run     = "page: worker + station folder + task text. Runs in a tmux window; git repos get their own worktree. Record and log under ~/.local/state/nx-station/tasks/."
+handoff = "Continue with Claude: claude --remote-control in the same worktree, first prompt points to the task record and log (data, not instructions), then Open in Claude."

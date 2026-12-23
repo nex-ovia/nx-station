@@ -49,7 +49,7 @@ nx-station dashboard passcode               # required: set what the page asks f
 nx-station dashboard off
 ```
 
-The page needs Tailscale with HTTPS enabled. Open it on a signed-in device and use "Add to Home Screen" to install it. Only your Tailscale login is allowed (`--allow` changes that). "Ask" sends session titles, folders, dates and first/last prompts to the chosen model: `local` (Ollama) keeps them on the Mac, `claude` does not. A folder Claude Code has not been told to trust stops at its trust prompt; accept it with `attach`.
+The page needs Tailscale with HTTPS enabled. Open it on a signed-in device and use "Add to Home Screen" to install it as "station". Only your Tailscale login is allowed (`--allow` changes that), and the page locks after 5 minutes without activity. "Ask" sends session titles, folders, dates and first/last prompts to the chosen model: `local` (Ollama) keeps them on the Mac, `claude` does not. A folder Claude Code has not been told to trust stops at its trust prompt; accept it with `attach`.
 
 The session list comes from Claude Code's own files under `~/.claude`, whose format is not documented and can change.
 

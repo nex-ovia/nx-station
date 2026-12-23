@@ -39,6 +39,8 @@ type Config struct {
 	Hosts  []string            // accepted Host headers
 	Models map[string][]string // name to command; the prompt goes to stdin
 	List   func() ([]session.Session, error)
+	// History is the read-only transcript of one listed session.
+	History func(id string) ([]session.Turn, error)
 	// Passcode is the file SavePasscode wrote; without it nothing unlocks.
 	Passcode   string
 	Stations   func() ([]Station, error)
@@ -49,11 +51,21 @@ type Config struct {
 
 // Handler returns the dashboard with its access checks.
 func Handler(c Config) http.Handler {
+	return serve(c, &lock{path: c.Passcode, tokens: map[string]time.Time{}})
+}
+
+// serve is Handler with the lock supplied, so tests can reach its tokens.
+func serve(c Config, l *lock) http.Handler {
 	mux := http.NewServeMux()
 	for path, f := range map[string][2]string{
 		"GET /{$}":                  {"web/index.html", "text/html; charset=utf-8"},
 		"GET /manifest.webmanifest": {"web/manifest.webmanifest", "application/manifest+json"},
 		"GET /icon.svg":             {"web/icon.svg", "image/svg+xml"},
+		"GET /symbol.svg":           {"web/symbol.svg", "image/svg+xml"},
+		"GET /wordmark.svg":         {"web/wordmark.svg", "image/svg+xml"},
+		"GET /apple-touch-icon.png": {"web/apple-touch-icon.png", "image/png"},
+		"GET /icon-192.png":         {"web/icon-192.png", "image/png"},
+		"GET /icon-512.png":         {"web/icon-512.png", "image/png"},
 	} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
 			b, _ := web.ReadFile(f[0])
@@ -61,9 +73,11 @@ func Handler(c Config) http.Handler {
 			_, _ = w.Write(b)
 		})
 	}
-	l := &lock{path: c.Passcode, tokens: map[string]time.Time{}}
 	mux.HandleFunc("POST /api/unlock", l.serveUnlock)
+	mux.HandleFunc("POST /api/touch", l.require(serveTouch))
+	mux.HandleFunc("POST /api/lock", l.require(l.serveLock))
 	mux.HandleFunc("GET /api/sessions", l.require(c.sessions))
+	mux.HandleFunc("GET /api/transcript", l.require(c.transcript))
 	mux.HandleFunc("GET /api/stations", l.require(c.stations))
 	mux.HandleFunc("POST /api/station", l.require(c.station))
 	mux.HandleFunc("POST /api/resume", l.require(c.onSession(func(s session.Session, q request) (session.Result, error) { return c.Resume(s, q.Local) })))
@@ -112,6 +126,11 @@ func (c Config) sessions(w http.ResponseWriter, _ *http.Request) {
 	// "local" first, so the default keeps session text on this machine.
 	sort.Slice(models, func(i, j int) bool { return models[i] == "local" || (models[j] != "local" && models[i] < models[j]) })
 	reply(w, map[string]any{"device": c.Device, "user": c.User, "sessions": all, "models": models}, err)
+}
+
+func (c Config) transcript(w http.ResponseWriter, r *http.Request) {
+	turns, err := c.History(r.URL.Query().Get("id"))
+	reply(w, map[string][]session.Turn{"turns": turns}, err)
 }
 
 type request struct {

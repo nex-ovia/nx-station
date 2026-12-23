@@ -4,6 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
+### Changed
+
+- The dashboard page: a lock screen, then three panes (sessions, the selected session, station switches), in nex-ovia colours. It installs on a phone's Home Screen as "station".
+- The page locks after 5 minutes without activity; the server enforces it.
+- "Open in Claude" opens the Claude app on a phone and claude.ai elsewhere, also right after a resume.
+
+### Added
+
+- A session's recent history on the page (tool names only, never their input).
+
 ## [0.3.0] - 2026-12-22
 
 ### Added
